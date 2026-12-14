@@ -6,6 +6,7 @@
 package site
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -17,11 +18,15 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"argeros.net/internal/store"
 )
 
 // Deps are what the server shares with every app. This struct is the one place to add a shared
 // dependency: cmd/site fills it in and New hands it to each app.
 type Deps struct {
+	// Store is the site's database. An app's tables are its own, prefixed with its name.
+	Store *store.Store
 	// Logger is the server's logger, with an "app" attribute naming the app.
 	Logger *slog.Logger
 	// BaseURL is the site's public URL (scheme and host, no trailing slash), for links that leave
@@ -42,6 +47,14 @@ type App interface {
 	Register(mux *http.ServeMux, deps Deps)
 }
 
+// Migrator is an App with tables in the store. New applies its migrations, under its name, before
+// registering it; see store.Store.Migrate.
+type Migrator interface {
+	App
+	// Migrations is the app's ordered schema history, never edited once released.
+	Migrations() []string
+}
+
 // Config configures New.
 type Config struct {
 	// Static is served at /, with index.html for the directory itself.
@@ -56,8 +69,8 @@ type Config struct {
 var appName = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 
 // New returns the site's handler: the static files and the apps, behind the security headers,
-// the client IP and request logging.
-func New(cfg Config) (http.Handler, error) {
+// the client IP and request logging. It first applies the migrations of the apps that have them.
+func New(ctx context.Context, cfg Config) (http.Handler, error) {
 	if cfg.Static == nil {
 		return nil, errors.New("site: no static files")
 	}
@@ -82,6 +95,15 @@ func New(cfg Config) (http.Handler, error) {
 			return nil, fmt.Errorf("site: app %s (%s) mounted twice", name, prefix)
 		}
 		names[name], prefixes[prefix] = true, true
+
+		if m, ok := app.(Migrator); ok {
+			if cfg.Deps.Store == nil {
+				return nil, fmt.Errorf("site: app %s has migrations but there is no store", name)
+			}
+			if err := cfg.Deps.Store.Migrate(ctx, name, m.Migrations()); err != nil {
+				return nil, err
+			}
+		}
 
 		deps := cfg.Deps
 		deps.Logger = logger.With("app", name)

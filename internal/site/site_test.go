@@ -1,6 +1,7 @@
 package site
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +10,7 @@ import (
 	"testing"
 
 	"argeros.net"
+	"argeros.net/internal/store"
 )
 
 func newTestHandler(t *testing.T, apps ...App) http.Handler {
@@ -17,7 +19,7 @@ func newTestHandler(t *testing.T, apps ...App) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := New(Config{Static: argeros.Static, Apps: apps, TrustedProxies: trusted})
+	h, err := New(context.Background(), Config{Static: argeros.Static, Apps: apps, TrustedProxies: trusted})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +153,7 @@ func TestRejectsBadApps(t *testing.T) {
 		{namedApp{"twice", "/a/"}, namedApp{"twice", "/b/"}},
 		{namedApp{"a", "/same/"}, namedApp{"b", "/same/"}},
 	} {
-		if _, err := New(Config{Static: argeros.Static, Apps: apps}); err == nil {
+		if _, err := New(context.Background(), Config{Static: argeros.Static, Apps: apps}); err == nil {
 			t.Errorf("New accepted %v", apps)
 		}
 	}
@@ -163,7 +165,7 @@ func TestClientIP(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got netip.Addr
-	h, err := New(Config{Static: argeros.Static, TrustedProxies: trusted, Apps: []App{ipApp{&got}}})
+	h, err := New(context.Background(), Config{Static: argeros.Static, TrustedProxies: trusted, Apps: []App{ipApp{&got}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,5 +206,33 @@ func TestHealth(t *testing.T) {
 	res, body := get(t, Health(), http.MethodGet, "/healthz")
 	if res.StatusCode != http.StatusOK || body != "ok\n" {
 		t.Errorf("GET /healthz: %s %q", res.Status, body)
+	}
+}
+
+type tableApp struct{ namedApp }
+
+func (tableApp) Migrations() []string {
+	return []string{`CREATE TABLE tables_things (x)`, `INSERT INTO tables_things VALUES (1)`}
+}
+
+func TestMigratesApps(t *testing.T) {
+	ctx := context.Background()
+	s, err := store.Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	app := tableApp{namedApp{"tables", "/tables/"}}
+	for range 2 {
+		if _, err := New(ctx, Config{Static: argeros.Static, Apps: []App{app}, Deps: Deps{Store: s}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var n int
+	if err := s.QueryRow(`SELECT count(*) FROM tables_things`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("rows %d, %v", n, err)
+	}
+	if _, err := New(ctx, Config{Static: argeros.Static, Apps: []App{app}}); err == nil {
+		t.Error("New migrated an app without a store")
 	}
 }

@@ -22,6 +22,7 @@ import (
 
 	"argeros.net"
 	"argeros.net/internal/site"
+	"argeros.net/internal/store"
 )
 
 type config struct {
@@ -86,24 +87,36 @@ func apps() []site.App {
 	return []site.App{}
 }
 
-// newHandler builds the site's handler from c.
-func newHandler(c config, logger *slog.Logger) (http.Handler, error) {
-	return site.New(site.Config{
+// newHandler opens the store in c.dataDir, creating it if needed, and builds the site's handler
+// on it. The caller closes the store.
+func newHandler(ctx context.Context, c config, logger *slog.Logger) (http.Handler, *store.Store, error) {
+	st, err := store.Open(ctx, c.dataDir)
+	if err != nil {
+		return nil, nil, err
+	}
+	h, err := site.New(ctx, site.Config{
 		Static: argeros.Static,
 		Apps:   apps(),
 		Deps: site.Deps{
+			Store:   st,
 			Logger:  logger,
 			BaseURL: c.baseURL,
 		},
 		TrustedProxies: c.trustedProxies,
 	})
+	if err != nil {
+		_ = st.Close()
+		return nil, nil, err
+	}
+	return h, st, nil
 }
 
-func run(ctx context.Context, c config, logger *slog.Logger) error {
-	handler, err := newHandler(c, logger)
+func run(ctx context.Context, c config, logger *slog.Logger) (err error) {
+	handler, st, err := newHandler(ctx, c, logger)
 	if err != nil {
 		return err
 	}
+	defer func() { err = errors.Join(err, st.Close()) }()
 
 	srv := &http.Server{
 		Handler:           handler,

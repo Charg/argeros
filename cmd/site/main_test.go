@@ -1,8 +1,14 @@
 package main
 
 import (
+	"context"
 	"io"
+	"log/slog"
+	"os"
+	"path/filepath"
 	"testing"
+
+	"argeros.net/internal/store"
 )
 
 func TestParseFlagsDefaults(t *testing.T) {
@@ -35,14 +41,20 @@ func TestParseFlagsRejects(t *testing.T) {
 }
 
 func TestNewHandler(t *testing.T) {
-	c, err := parseFlags([]string{"-base-url", "https://argeros.net/"}, io.Discard)
+	data := filepath.Join(t.TempDir(), "data")
+	c, err := parseFlags([]string{"-base-url", "https://argeros.net/", "-data", data}, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if c.baseURL.String() != "https://argeros.net" {
 		t.Errorf("base URL %s", c.baseURL)
 	}
-	if _, err := newHandler(c, nil); err != nil {
+	_, st, err := newHandler(context.Background(), c, slog.New(slog.DiscardHandler))
+	if err != nil {
 		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	if _, err := os.Stat(filepath.Join(data, store.FileName)); err != nil {
+		t.Errorf("no database in -data: %v", err)
 	}
 }
