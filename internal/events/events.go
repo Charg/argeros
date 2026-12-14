@@ -1,0 +1,67 @@
+// Package events is argeros.net/events, mounted at /events/: Chris and Grace post what they're up
+// to, and anyone with the link sees it.
+//
+// An event's meeting details are private. The public pages only ever get a Public, which has no
+// field for them; only the hosts' pages read an Event.
+package events
+
+import (
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"argeros.net/internal/site"
+)
+
+// App is the events app. Make it with New and mount it among the site's apps, after the hosts app,
+// whose table an event's hosts reference.
+type App struct {
+	repo   *Repo
+	deps   site.Deps
+	logger *slog.Logger
+	loc    *time.Location
+	now    func() time.Time
+}
+
+var _ site.Migrator = (*App)(nil)
+
+// New makes the events app.
+func New() *App {
+	return &App{logger: slog.New(slog.DiscardHandler), loc: time.Local, now: time.Now}
+}
+
+// Name implements site.App.
+func (*App) Name() string { return "events" }
+
+// Prefix implements site.App.
+func (*App) Prefix() string { return "/events/" }
+
+// Migrations implements site.Migrator.
+func (*App) Migrations() []string { return migrations }
+
+// Register implements site.App.
+func (a *App) Register(mux *http.ServeMux, deps site.Deps) {
+	a.deps = deps
+	a.repo = NewRepo(deps.Store)
+	if deps.Logger != nil {
+		a.logger = deps.Logger
+	}
+	if deps.Location != nil {
+		a.loc = deps.Location
+	}
+	static, _ := fs.Sub(staticFiles, "static")
+	mux.Handle("GET /events/static/", http.StripPrefix("/events/static/", http.FileServerFS(static)))
+	mux.HandleFunc("GET /events/{$}", a.list)
+	mux.HandleFunc("GET /events/{id}", a.event)
+	mux.HandleFunc("GET /events/images/{name}", a.image)
+
+	host := func(pattern string, f http.HandlerFunc) { mux.Handle(pattern, deps.Hosts.RequireHost(f)) }
+	host("GET /events/admin", a.admin)
+	host("GET /events/admin/new", a.newEvent)
+	host("POST /events/admin/new", a.saveEvent)
+	host("GET /events/admin/{id}", a.editEvent)
+	host("POST /events/admin/{id}", a.saveEvent)
+	host("GET /events/admin/{id}/cancel", a.confirmCancel)
+	host("POST /events/admin/{id}/cancel", a.cancel)
+}

@@ -1,0 +1,255 @@
+package events
+
+import (
+	"bytes"
+	"context"
+	"image"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+// post sends a multipart form, as the editor does, with an optional image file.
+func (ts *testSite) post(host, target string, fields map[string][]string, file []byte) response {
+	ts.t.Helper()
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	for k, vs := range fields {
+		for _, v := range vs {
+			_ = mw.WriteField(k, v)
+		}
+	}
+	if file != nil {
+		fw, _ := mw.CreateFormFile("image", "IMG_0001.jpg")
+		_, _ = fw.Write(file)
+	}
+	_ = mw.Close()
+	req := httptest.NewRequest(http.MethodPost, origin+target, &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	return ts.do(host, req)
+}
+
+func (ts *testSite) count() int {
+	ts.t.Helper()
+	all, err := ts.repo.All(context.Background())
+	if err != nil {
+		ts.t.Fatal(err)
+	}
+	return len(all)
+}
+
+func eventFields(ts *testSite) map[string][]string {
+	return map[string][]string{
+		"title":           {"Bowling"},
+		"blurb":           {"League night."},
+		"start":           {"2026-12-17T19:15"},
+		"end":             {"2026-12-17T21:00"},
+		"venue_name":      {"Mission Bowling"},
+		"venue_address":   {"Vesterbrogade 1"},
+		"meeting_details": {secret},
+		"capacity":        {"6"},
+		"image_alt":       {"Grace mid-throw"},
+		"hosts":           {strconv.FormatInt(ts.hosts.Chris, 10), strconv.FormatInt(ts.hosts.Grace, 10)},
+		"action":          {"save"},
+	}
+}
+
+func TestAdminIsForHosts(t *testing.T) {
+	ts := newTestSite(t)
+	id := ts.create(draft("Park", testNow.Add(24*time.Hour), ts.hosts.Chris))
+	edit := "/events/admin/" + strconv.FormatInt(id, 10)
+
+	for _, path := range []string{"/events/admin", "/events/admin/new", edit, edit + "/cancel"} {
+		res := ts.get("", path)
+		if res.StatusCode != http.StatusSeeOther || !strings.HasPrefix(res.Header.Get("Location"), "/hosts/login?next=") {
+			t.Errorf("GET %s without a host: %s %s", path, res.Status, res.Header.Get("Location"))
+		}
+	}
+	for _, path := range []string{"/events/admin/new", edit, edit + "/cancel"} {
+		if res := ts.post("", path, eventFields(ts), nil); res.StatusCode != http.StatusUnauthorized {
+			t.Errorf("POST %s without a host: %s", path, res.Status)
+		}
+	}
+	// A host's browser tricked into posting from another site.
+	req := httptest.NewRequest(http.MethodPost, origin+edit+"/cancel", nil)
+	req.Header.Set("Sec-Fetch-Site", "cross-site")
+	if res := ts.do("grace", req); res.StatusCode != http.StatusForbidden {
+		t.Errorf("cross-site POST: %s", res.Status)
+	}
+	if n := ts.count(); n != 1 {
+		t.Errorf("%d events, want 1", n)
+	}
+	e, _ := ts.repo.GetPublic(context.Background(), id)
+	if e.Cancelled() || e.Title != "Park" {
+		t.Errorf("event changed without a host: %+v", e)
+	}
+	if strings.Contains(ts.get("", "/events/").body, "Edit") {
+		t.Error("the public sees Edit links")
+	}
+}
+
+func TestHostCreatesEditsAndCancels(t *testing.T) {
+	ts := newTestSite(t)
+	ctx := context.Background()
+
+	res := ts.get("grace", "/events/admin")
+	if res.StatusCode != http.StatusOK || !strings.Contains(res.body, "New event") {
+		t.Fatalf("admin: %s\n%s", res.Status, res.body)
+	}
+	res = ts.get("grace", "/events/admin/new")
+	if res.StatusCode != http.StatusOK || !strings.Contains(res.body, "Only sent to people you approve") {
+		t.Fatalf("new event form: %s\n%s", res.Status, res.body)
+	}
+	// The host who is signed in is ticked; the other isn't.
+	graceBox := `value="` + strconv.FormatInt(ts.hosts.Grace, 10) + `" checked`
+	chrisBox := `value="` + strconv.FormatInt(ts.hosts.Chris, 10) + `" checked`
+	if !strings.Contains(res.body, graceBox) || strings.Contains(res.body, chrisBox) {
+		t.Errorf("host checkboxes:\n%s", res.body)
+	}
+
+	// Preview: nothing is saved.
+	fields := eventFields(ts)
+	fields["action"] = []string{"preview"}
+	res = ts.post("grace", "/events/admin/new", fields, nil)
+	if res.StatusCode != http.StatusOK || !strings.Contains(res.body, "Preview") || !strings.Contains(res.body, "Thu 17 Dec, 7:15–9pm") {
+		t.Errorf("preview: %s\n%s", res.Status, res.body)
+	}
+	if ts.count() != 0 {
+		t.Fatal("a preview saved the event")
+	}
+
+	// Create, with a photo carrying GPS coordinates.
+	res = ts.post("grace", "/events/admin/new", eventFields(ts), testJPEG(t, 2000, 1000, 0))
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("create: %s\n%s", res.Status, res.body)
+	}
+	all, _ := ts.repo.All(ctx)
+	if len(all) != 1 {
+		t.Fatalf("%d events", len(all))
+	}
+	id := all[0].ID
+	if want := "/events/" + strconv.FormatInt(id, 10); res.Header.Get("Location") != want {
+		t.Errorf("created, sent to %s, want %s", res.Header.Get("Location"), want)
+	}
+	e, err := ts.repo.Get(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.Title != "Bowling" || e.MeetingDetails != secret || e.Capacity != 6 || len(e.Hosts) != 2 ||
+		!e.Start.Equal(time.Date(2026, 12, 17, 18, 15, 0, 0, time.UTC)) || !e.End.Equal(time.Date(2026, 12, 17, 20, 0, 0, 0, time.UTC)) {
+		t.Errorf("created %+v", e)
+	}
+	if !imageName.MatchString(e.Image) {
+		t.Fatalf("image %q", e.Image)
+	}
+	img := ts.get("", "/events/images/"+e.Image)
+	if img.StatusCode != http.StatusOK || img.Header.Get("Content-Type") != "image/jpeg" || strings.Contains(img.body, "Exif") {
+		t.Errorf("GET the image: %s %s", img.Status, img.Header.Get("Content-Type"))
+	}
+	if cfg, _, err := image.DecodeConfig(strings.NewReader(img.body)); err != nil || cfg.Width != MaxImageWidth {
+		t.Errorf("served image: %+v, %v", cfg, err)
+	}
+	for _, bad := range []string{"..%2Fsite.db", "nope.jpg", strings.ToUpper(e.Image)} {
+		if res := ts.get("", "/events/images/"+bad); res.StatusCode != http.StatusNotFound {
+			t.Errorf("GET /events/images/%s: %s", bad, res.Status)
+		}
+	}
+
+	// The host sees Edit links on the public pages; the public page still has no meeting details.
+	page := ts.get("grace", "/events/"+strconv.FormatInt(id, 10))
+	if !strings.Contains(page.body, `href="/events/admin/`+strconv.FormatInt(id, 10)+`"`) || strings.Contains(page.body, secret) {
+		t.Errorf("event page to a host:\n%s", page.body)
+	}
+	if !strings.Contains(ts.get("chris", "/events/").body, ">Edit<") {
+		t.Error("no Edit link on the events page for a host")
+	}
+
+	// Edit: the form holds the meeting details; change the title, drop Chris and the image.
+	edit := "/events/admin/" + strconv.FormatInt(id, 10)
+	form := ts.get("chris", edit)
+	if form.StatusCode != http.StatusOK || !strings.Contains(form.body, secret) || !strings.Contains(form.body, `value="2026-12-17T19:15"`) {
+		t.Fatalf("edit form: %s\n%s", form.Status, form.body)
+	}
+	fields = eventFields(ts)
+	fields["title"] = []string{"Bowling, again"}
+	fields["hosts"] = []string{strconv.FormatInt(ts.hosts.Grace, 10)}
+	fields["current_image"] = []string{e.Image}
+	fields["remove_image"] = []string{"1"}
+	if res := ts.post("chris", edit, fields, nil); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("edit: %s\n%s", res.Status, res.body)
+	}
+	edited, _ := ts.repo.Get(ctx, id)
+	if edited.Title != "Bowling, again" || len(edited.Hosts) != 1 || edited.Hosts[0].Name != "Grace" || edited.Image != "" {
+		t.Errorf("edited %+v", edited)
+	}
+	if _, err := os.Stat(filepath.Join(ts.data, "events", "images", e.Image)); !os.IsNotExist(err) {
+		t.Errorf("the removed image is still stored: %v", err)
+	}
+
+	// Cancel, after a confirmation step.
+	confirm := ts.get("chris", edit+"/cancel")
+	if confirm.StatusCode != http.StatusOK || !strings.Contains(confirm.body, "Yes, cancel it") {
+		t.Fatalf("confirm: %s\n%s", confirm.Status, confirm.body)
+	}
+	if res := ts.post("chris", edit+"/cancel", nil, nil); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("cancel: %s", res.Status)
+	}
+	if e, _ := ts.repo.Get(ctx, id); !e.Cancelled() {
+		t.Error("not cancelled")
+	}
+	if !strings.Contains(ts.get("", "/events/"+strconv.FormatInt(id, 10)).body, "This event is cancelled.") {
+		t.Error("no cancelled banner")
+	}
+	if strings.Contains(ts.get("", "/events/").body, "Bowling") {
+		t.Error("the cancelled event is still listed")
+	}
+	if !strings.Contains(ts.get("chris", "/events/admin").body, "Cancelled") {
+		t.Error("the admin page doesn't show the event as cancelled")
+	}
+}
+
+func TestEditorRefuses(t *testing.T) {
+	ts := newTestSite(t)
+	cases := map[string]struct {
+		change func(map[string][]string)
+		file   []byte
+		want   string
+	}{
+		"not an image": {file: []byte("#!/bin/sh\necho pwned\n"), want: "isn&#39;t a JPEG, PNG or WebP image"},
+		"no hosts":     {change: func(f map[string][]string) { delete(f, "hosts") }, want: "Someone has to host it."},
+		"unknown host": {change: func(f map[string][]string) { f["hosts"] = []string{"999"} }, want: "Someone has to host it."},
+		"no title":     {change: func(f map[string][]string) { f["title"] = []string{" "} }, want: "Give it a title."},
+		"bad start":    {change: func(f map[string][]string) { f["start"] = []string{"tomorrow"} }, want: "That isn&#39;t a date and time."},
+		"bad capacity": {change: func(f map[string][]string) { f["capacity"] = []string{"lots"} }, want: "A number of people"},
+		"end first":    {change: func(f map[string][]string) { f["end"] = []string{"2026-12-17T18:00"} }, want: "It has to end after it starts."},
+	}
+	for name, c := range cases {
+		fields := eventFields(ts)
+		if c.change != nil {
+			c.change(fields)
+		}
+		res := ts.post("grace", "/events/admin/new", fields, c.file)
+		if res.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(res.body, c.want) {
+			t.Errorf("%s: %s, want %q in:\n%s", name, res.Status, c.want, res.body)
+		}
+		// What was typed is kept.
+		if c.change == nil && !strings.Contains(res.body, secret) {
+			t.Errorf("%s: the form lost what was typed", name)
+		}
+	}
+	if n := ts.count(); n != 0 {
+		t.Errorf("%d events saved", n)
+	}
+	if entries, _ := os.ReadDir(filepath.Join(ts.data, "events", "images")); len(entries) != 0 {
+		t.Errorf("%d images stored", len(entries))
+	}
+	if res := ts.get("grace", "/events/admin/999"); res.StatusCode != http.StatusNotFound {
+		t.Errorf("editing a missing event: %s", res.Status)
+	}
+}
