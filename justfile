@@ -21,6 +21,11 @@ fmt:
 test:
     go test ./...
 
+# Run the site locally on :8080 (extra args go to cmd/site).
+[positional-arguments]
+serve *args:
+    hack/serve.sh "$@"
+
 # Redraw the home page scene into assets/scene/ (extra args go to cmd/scene).
 [positional-arguments]
 scene *args:

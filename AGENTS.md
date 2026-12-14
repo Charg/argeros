@@ -90,3 +90,23 @@ Website for argeros.net
   functions of time in seconds. Check a change with
   `just scene -preview .scratch/scene.png -at 9.5` (add `-night`, or `-react` for the tap
   reactions).
+- `cmd/site` is the server (`just serve` runs it locally): the embedded home page (`static.go`
+  embeds `index.html` and `assets/`) at `/`, and the apps. An app is a package with a type
+  implementing `site.App` (`internal/site`): a name, a path prefix of its own (`/events/`), and
+  `Register`, which adds its routes, with full paths, to a mux given `site.Deps`. Mount it with one
+  line in `apps()` in `cmd/site/main.go`. Shared dependencies go in `site.Deps`, nowhere else.
+  The client IP for an app is `site.ClientIP(r)` (X-Forwarded-For, trusted only from
+  `-trusted-proxies`). The security headers allow same-origin scripts, styles and images only: no
+  inline scripts or styles.
+- Storage is one SQLite database, `<-data>/site.db` (`internal/store`, pure-Go `modernc.org/sqlite`).
+  An app with tables implements `site.Migrator`: `Migrations()` returns its whole ordered schema
+  history (version = index + 1), applied at startup under the app's name. Never edit or reorder a
+  released migration; append a new one. Prefix the app's tables with its name (`events_...`). The
+  store holds one connection: inside a transaction use the `*sql.Tx`, never the store.
+- Apps send email through `deps.Mailer` (`internal/mail`), never SMTP directly. `SMTP_HOST` (with
+  `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM`) selects SMTP, always over TLS
+  (465 implicit, otherwise STARTTLS); without it mail goes to the log, so `just serve` needs no
+  credentials.
+- The `Dockerfile` builds `cmd/site` into a distroless non-root image (tests run in the build) and
+  `.github/workflows/publish.yaml` builds it on pull requests and pushes it to
+  `ghcr.io/charg/argeros` from main. The required `ci` check runs `just lint` and `just test`.

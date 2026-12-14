@@ -1,0 +1,184 @@
+// Command site is the argeros.net server: the home page and the apps under it, over plain HTTP
+// behind Traefik, with /healthz on a separate address.
+//
+//	go run ./cmd/site -data .scratch/data
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"argeros.net"
+	"argeros.net/internal/mail"
+	"argeros.net/internal/site"
+	"argeros.net/internal/store"
+)
+
+type config struct {
+	addr, healthAddr string
+	dataDir          string
+	baseURL          *url.URL
+	trustedProxies   []netip.Prefix
+	logLevel         slog.Level
+}
+
+func parseFlags(args []string, stderr io.Writer) (config, error) {
+	var c config
+	fs := flag.NewFlagSet("site", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.StringVar(&c.addr, "addr", ":8080", "HTTP listen address")
+	fs.StringVar(&c.healthAddr, "health-addr", ":8081", "listen address for /healthz")
+	fs.StringVar(&c.dataDir, "data", "./data", "data directory (the database lives here)")
+	baseURL := fs.String("base-url", "http://localhost:8080", "the site's public URL, for links in emails")
+	trusted := fs.String("trusted-proxies", "10.42.0.0/16", "comma-separated CIDRs whose X-Forwarded-For is trusted")
+	fs.TextVar(&c.logLevel, "log-level", slog.LevelInfo, "minimum log level: DEBUG, INFO, WARN or ERROR")
+	if err := fs.Parse(args); err != nil {
+		return c, err
+	}
+	if fs.NArg() > 0 {
+		return c, fmt.Errorf("unexpected arguments: %v", fs.Args())
+	}
+
+	u, err := url.Parse(*baseURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || (u.Path != "" && u.Path != "/") {
+		return c, fmt.Errorf("-base-url %q: want an absolute http(s) URL with no path", *baseURL)
+	}
+	u.Path = ""
+	c.baseURL = u
+	if c.trustedProxies, err = site.ParsePrefixes(*trusted); err != nil {
+		return c, fmt.Errorf("-trusted-proxies: %w", err)
+	}
+	return c, nil
+}
+
+func main() {
+	c, err := parseFlags(os.Args[1:], os.Stderr)
+	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return
+		}
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: c.logLevel}))
+	slog.SetDefault(logger)
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx, c, logger); err != nil {
+		logger.Error("exiting", "err", err)
+		os.Exit(1)
+	}
+}
+
+// apps are the apps the site mounts. Adding one is a line here.
+func apps() []site.App {
+	return []site.App{}
+}
+
+// newHandler opens the store in c.dataDir, creating it if needed, and builds the site's handler
+// on it. The caller closes the store.
+func newHandler(ctx context.Context, c config, mailer mail.Mailer, logger *slog.Logger) (http.Handler, *store.Store, error) {
+	st, err := store.Open(ctx, c.dataDir)
+	if err != nil {
+		return nil, nil, err
+	}
+	h, err := site.New(ctx, site.Config{
+		Static: argeros.Static,
+		Apps:   apps(),
+		Deps: site.Deps{
+			Store:   st,
+			Mailer:  mailer,
+			Logger:  logger,
+			BaseURL: c.baseURL,
+		},
+		TrustedProxies: c.trustedProxies,
+	})
+	if err != nil {
+		_ = st.Close()
+		return nil, nil, err
+	}
+	return h, st, nil
+}
+
+// newMailer is the mailer the environment configures: SMTP with SMTP_HOST set, the log without.
+func newMailer(getenv func(string) string, logger *slog.Logger) (mail.Mailer, error) {
+	m, err := mail.FromEnv(getenv, logger)
+	if err != nil {
+		return nil, err
+	}
+	switch m := m.(type) {
+	case *mail.SMTP:
+		logger.Info("mail over SMTP", "host", m.Host, "port", m.Port, "from", m.From.String())
+	default:
+		logger.Info("mail goes to the log: SMTP_HOST is unset")
+	}
+	return m, nil
+}
+
+func run(ctx context.Context, c config, logger *slog.Logger) (err error) {
+	mailer, err := newMailer(os.Getenv, logger)
+	if err != nil {
+		return err
+	}
+	handler, st, err := newHandler(ctx, c, mailer, logger)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, st.Close()) }()
+
+	srv := &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    64 << 10,
+		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
+	}
+	health := &http.Server{
+		Handler:           site.Health(),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       5 * time.Second,
+		WriteTimeout:      5 * time.Second,
+		IdleTimeout:       30 * time.Second,
+		MaxHeaderBytes:    4 << 10,
+	}
+
+	ln, err := net.Listen("tcp", c.addr)
+	if err != nil {
+		return err
+	}
+	healthLn, err := net.Listen("tcp", c.healthAddr)
+	if err != nil {
+		_ = ln.Close()
+		return err
+	}
+
+	errs := make(chan error, 2)
+	go func() { errs <- srv.Serve(ln) }()
+	go func() { errs <- health.Serve(healthLn) }()
+	logger.Info("listening", "addr", ln.Addr().String(), "health_addr", healthLn.Addr().String(), "base_url", c.baseURL.String())
+
+	select {
+	case <-ctx.Done():
+		logger.Info("shutting down")
+	case err := <-errs:
+		logger.Error("server stopped", "err", err)
+	}
+	sctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	return errors.Join(srv.Shutdown(sctx), health.Shutdown(sctx))
+}
