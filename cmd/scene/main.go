@@ -1,9 +1,11 @@
-// Command scene draws the home page's pixel-art scene: the room (room.gif, with clouds drifting
-// past the window) and three animated sprites that the page layers over it, plus scene.css, which
-// places them.
+// Command scene draws the home page's pixel-art scene: the room, the parts of it that move (the
+// clouds past the window, the swaying plant, Chris's screen, the dust in the sunbeam) and the three
+// of us, each by day and by night. Every moving layer is a PNG sprite sheet of its distinct frames;
+// scene.css places the layers and steps through the sheets with CSS animations, so the page can
+// switch them to night and play a character's reaction when it's tapped.
 //
 //	go run ./cmd/scene -out assets/scene
-//	go run ./cmd/scene -out assets/scene -preview preview.png -frame 16
+//	go run ./cmd/scene -out assets/scene -preview preview.png -at 9.5 -night
 package main
 
 import (
@@ -12,143 +14,260 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
-	"image/gif"
 	"image/png"
 	"log"
+	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
-// Sprite is a character the page layers over the room at (X, Y), bobbing gently.
-type Sprite struct {
-	Name      string
-	X, Y      int
-	Frames    int
-	Delay     int // hundredths of a second per frame
-	Draw      func(frame int) *Canvas
-	BobPeriod float64 // seconds for one bob up and down; 0 keeps it still
-	BobDelay  float64
-	// Label is the name on the plate drawn under the character, centred on LabelX; "" for none.
-	Label  string
-	LabelX int
+// eps nudges sample times past the edges of the moments they fall on, so float rounding can't
+// drop them into the moment before.
+const eps = 1e-6
+
+// A Clip is an animation Loop seconds long, sampled every Step seconds. Frame draws it t seconds
+// in, by day or by night. Key is the moment shown when the viewer asks for reduced motion.
+type Clip struct {
+	Loop, Step, Key float64
+	Frame           func(t float64, night bool) *Canvas
 }
 
-// Frame is one frame of the sprite with its nameplate underneath.
-func (s Sprite) Frame(i int) *Canvas {
-	art := s.Draw(i)
-	if s.Label == "" {
-		return art
+// A Layer is one element of the scene, its top-left corner at (X, Y) in the room. Characters
+// have a React clip, which plays once when they're tapped.
+type Layer struct {
+	Name  string
+	X, Y  int
+	Idle  Clip
+	React *Clip
+}
+
+var layers = []Layer{
+	roomPart("room", image.Rect(0, 0, roomW, roomH), 0, 0),
+	roomPart("window", image.Rect(glassX0, glassY0, glassX1+1, glassY1+1), glassW*0.4, 0.4),
+	roomPart("plant", image.Rect(54, 5, 75, 38), 6, 0.5),
+	roomPart("screen", image.Rect(10, 41, 37, 58), chrisLoop, typeStep),
+	roomPart("motes", image.Rect(124, 58, 176, 81), 12, 0.3),
+	character("chris", 16, 40, "CHRIS", 14, moves(chrisLoop, typeStep, 0, chrisIdle), moves(2.4, 0.2, 1, chrisWave)),
+	character("grace", 84, 48, "GRACE", 14, moves(20, 0.2, 0, graceIdle), moves(2.4, 0.2, 1, graceWave)),
+	character("milk", 145, 75, "MILK", 13, moves(18, 0.15, 0, milkIdle), moves(1.8, 0.15, 0.3, milkHappy)),
+}
+
+// roomPart is the room inside r, animated over loop seconds; a loop of 0 holds it still.
+func roomPart(name string, r image.Rectangle, loop, step float64) Layer {
+	return Layer{Name: name, X: r.Min.X, Y: r.Min.Y, Idle: Clip{Loop: loop, Step: step, Frame: func(t float64, night bool) *Canvas {
+		return Room(t, night, r).Crop(r)
+	}}}
+}
+
+func moves(loop, step, key float64, draw func(t float64) *Canvas) Clip {
+	return Clip{Loop: loop, Step: step, Key: key, Frame: func(t float64, _ bool) *Canvas { return draw(t) }}
+}
+
+// character lights its clips for the night and hangs its nameplate under them.
+func character(name string, x, y int, label string, labelX int, idle, react Clip) Layer {
+	dress := func(cl Clip) Clip {
+		art := cl.Frame
+		cl.Frame = func(t float64, night bool) *Canvas {
+			a := art(t, night)
+			if night {
+				Light(a, x, y)
+			}
+			c := NewCanvas(a.W, a.H+plateH)
+			c.Over(a, 0, 0)
+			c.Nameplate(label, labelX, a.H)
+			return c
+		}
+		return cl
 	}
-	c := NewCanvas(art.W, art.H+plateH)
-	c.Over(art, 0, 0)
-	c.Nameplate(s.Label, s.LabelX, art.H)
-	return c
+	react = dress(react)
+	return Layer{Name: name, X: x, Y: y, Idle: dress(idle), React: &react}
 }
-
-var sprites = []Sprite{
-	{Name: "chris", X: 16, Y: 40, Frames: 24, Delay: 20, Draw: Chris, BobPeriod: 3.2, BobDelay: 0, Label: "CHRIS", LabelX: 14},
-	{Name: "coffee", X: 39, Y: 49, Frames: 8, Delay: 20, Draw: Coffee},
-	{Name: "grace", X: 84, Y: 48, Frames: 30, Delay: 20, Draw: Grace, BobPeriod: 4, BobDelay: 1.3, Label: "GRACE", LabelX: 14},
-	{Name: "milk", X: 145, Y: 77, Frames: 16, Delay: 15, Draw: Milk, BobPeriod: 2.4, BobDelay: 0.6, Label: "MILK", LabelX: 13},
-}
-
-// The clouds take one frame per pixel to cross the window.
-const roomFrames, roomDelay = glassW, 40
 
 func main() {
-	out := flag.String("out", "assets/scene", "directory to write the GIFs and scene.css into")
-	preview := flag.String("preview", "", "also write a PNG of the whole scene at one frame, for checking the art")
-	frame := flag.Int("frame", 0, "the frame -preview shows")
+	out := flag.String("out", "assets/scene", "directory to write the sprite sheets and scene.css into")
+	preview := flag.String("preview", "", "also write a PNG of the whole scene at one moment, for checking the art")
+	at := flag.Float64("at", 0, "the moment -preview shows, in seconds")
+	night := flag.Bool("night", false, "preview the scene at night")
+	react := flag.Bool("react", false, "preview the characters reacting to a tap")
 	scale := flag.Int("scale", 4, "how much -preview enlarges the scene")
 	flag.Parse()
 
-	if err := run(*out, *preview, *frame, *scale); err != nil {
+	if err := run(*out, *preview, *at, *night, *react, *scale); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func run(out, preview string, frame, scale int) error {
+func run(out, preview string, at float64, night, react bool, scale int) error {
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		return err
 	}
-	room := make([]*Canvas, roomFrames)
-	for i := range room {
-		room[i] = Room(i)
-	}
-	if err := writeGIF(filepath.Join(out, "room.gif"), room, roomDelay, false); err != nil {
-		return err
-	}
-	for _, s := range sprites {
-		frames := make([]*Canvas, s.Frames)
-		for i := range frames {
-			frames[i] = s.Frame(i)
+	var css strings.Builder
+	css.WriteString("/* Code generated by cmd/scene (just scene). DO NOT EDIT. */\n\n")
+	fmt.Fprintf(&css, ".scene {\n  aspect-ratio: %d / %d;\n  --art-px: calc(100cqw / %d);\n}\n", roomW, roomH, roomW)
+	r := lampSwitch
+	fmt.Fprintf(&css, "\n.scene .lamp-switch {\n  --x: %d;\n  --y: %d;\n  --w: %d;\n  --h: %d;\n}\n", r.Min.X, r.Min.Y, r.Dx(), r.Dy())
+	for _, l := range layers {
+		idle := l.Idle.sample()
+		w, h := idle.day[0].W, idle.day[0].H
+		fmt.Fprintf(&css, "\n.scene .%s {\n  --x: %d;\n  --y: %d;\n  --w: %d;\n  --h: %d;\n", l.Name, l.X, l.Y, w, h)
+		if l.React != nil {
+			fmt.Fprintf(&css, "  --react-duration: %gs;\n", l.React.Loop)
 		}
-		if err := writeGIF(filepath.Join(out, s.Name+".gif"), frames, s.Delay, true); err != nil {
+		css.WriteString("}\n")
+		if l.React == nil {
+			if err := idle.emit(&css, out, l.Name, ".scene ."+l.Name, ".scene ."+l.Name, true); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := idle.emit(&css, out, l.Name, ".scene ."+l.Name+" .idle", ".scene ."+l.Name+" .idle", true); err != nil {
+			return err
+		}
+		r := l.React.sample()
+		if err := r.emit(&css, out, l.Name+"-react", ".scene ."+l.Name+" .react", ".scene ."+l.Name+".reacting .react", false); err != nil {
 			return err
 		}
 	}
-	if err := os.WriteFile(filepath.Join(out, "scene.css"), []byte(css()), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(out, "scene.css"), []byte(css.String()), 0o644); err != nil {
 		return err
 	}
 	if preview == "" {
 		return nil
 	}
-	scene := Room(frame % roomFrames)
-	for _, s := range sprites {
-		scene.Over(s.Frame(frame%s.Frames), s.X, s.Y)
+
+	scene := Room(at+eps, night, image.Rect(0, 0, roomW, roomH))
+	for _, l := range layers[1:] {
+		cl := l.Idle
+		if react && l.React != nil {
+			cl = *l.React
+		}
+		scene.Over(cl.Frame(math.Mod(at, cl.Loop)+eps, night), l.X, l.Y)
 	}
 	return writePNG(preview, scene, scale)
 }
 
-// writeGIF encodes frames as a looping GIF. Sprites are transparent, so each frame replaces the
-// last; the room's later frames hold only the window, where the clouds move.
-func writeGIF(path string, frames []*Canvas, delay int, transparent bool) error {
-	pal := color.Palette{}
-	if transparent {
-		pal = append(pal, color.RGBA{})
+// A sampled clip holds its distinct frames, by day and by night, and the runs of time each shows.
+type sampled struct {
+	clip       Clip
+	day, night []*Canvas
+	runs       []span
+}
+
+type span struct {
+	frame int
+	from  float64
+}
+
+// sample draws the clip every Step seconds and keeps each distinct frame once, the Key moment's
+// first: a sheet with no animation shows its first frame.
+func (cl Clip) sample() sampled {
+	s := sampled{clip: cl}
+	seen := map[string]int{}
+	add := func(t float64) int {
+		d, n := cl.Frame(t, false), cl.Frame(t, true)
+		k := pixels(d) + pixels(n)
+		if i, ok := seen[k]; ok {
+			return i
+		}
+		seen[k] = len(s.day)
+		s.day = append(s.day, d)
+		s.night = append(s.night, n)
+		return seen[k]
 	}
-	seen := map[color.RGBA]bool{{}: transparent}
+	add(cl.Key + eps)
+	steps := 1
+	if cl.Loop > 0 {
+		steps = int(math.Round(cl.Loop / cl.Step))
+	}
+	for i := range steps {
+		from := float64(i) * cl.Step
+		if f := add(from + eps); len(s.runs) == 0 || s.runs[len(s.runs)-1].frame != f {
+			s.runs = append(s.runs, span{frame: f, from: from})
+		}
+	}
+	return s
+}
+
+func pixels(c *Canvas) string {
+	b := make([]byte, 0, 4*len(c.Pix))
+	for _, p := range c.Pix {
+		b = append(b, p.R, p.G, p.B, p.A)
+	}
+	return string(b)
+}
+
+// emit writes the day and night sheets as <stem>.png and <stem>-night.png, and the CSS that shows
+// them on target and animates them on animated: round and round, or once.
+func (s sampled) emit(css *strings.Builder, out, stem, target, animated string, loop bool) error {
+	if err := writeSheet(filepath.Join(out, stem+".png"), s.day); err != nil {
+		return err
+	}
+	if err := writeSheet(filepath.Join(out, stem+"-night.png"), s.night); err != nil {
+		return err
+	}
+	fmt.Fprintf(css, "%s { background-image: url(\"%s.png\"); }\n", target, stem)
+	fmt.Fprintf(css, ".night %s { background-image: url(\"%s-night.png\"); }\n", target, stem)
+	if len(s.day) == 1 {
+		return nil
+	}
+	repeat := "infinite"
+	if !loop {
+		repeat = "forwards"
+	}
+	fmt.Fprintf(css, "%s { animation: %s %gs step-end %s; }\n", animated, stem, s.clip.Loop, repeat)
+	w := s.day[0].W
+	shift := func(frame int) string {
+		if frame == 0 {
+			return "0"
+		}
+		return fmt.Sprintf("calc(%d * var(--art-px))", -frame*w)
+	}
+	fmt.Fprintf(css, "@keyframes %s {\n", stem)
+	for _, r := range s.runs {
+		pct := strconv.FormatFloat(math.Round(r.from/s.clip.Loop*1e5)/1e3, 'f', -1, 64)
+		fmt.Fprintf(css, "  %s%% { background-position-x: %s; }\n", pct, shift(r.frame))
+	}
+	fmt.Fprintf(css, "  100%% { background-position-x: %s; }\n}\n", shift(s.runs[len(s.runs)-1].frame))
+	return nil
+}
+
+// writeSheet lays frames side by side in one PNG, with a palette when they fit one.
+func writeSheet(path string, frames []*Canvas) error {
+	w, h := frames[0].W, frames[0].H
+	bounds := image.Rect(0, 0, w*len(frames), h)
+	pal := color.Palette{color.NRGBA{}}
+	index := map[color.RGBA]bool{{}: true}
 	for _, f := range frames {
 		for _, p := range f.Pix {
-			if p.A > 0 && !seen[p] {
-				seen[p] = true
-				pal = append(pal, p)
+			if p.A > 0 && !index[p] {
+				index[p] = true
+				pal = append(pal, color.NRGBA(p))
 			}
 		}
 	}
-	if len(pal) > 256 {
-		return fmt.Errorf("%s: %d colours, a GIF holds 256", path, len(pal))
+	var img draw.Image = image.NewNRGBA(bounds)
+	if len(pal) <= 256 {
+		img = image.NewPaletted(bounds, pal)
 	}
-
-	w, h := frames[0].W, frames[0].H
-	g := &gif.GIF{Config: image.Config{ColorModel: pal, Width: w, Height: h}}
-	window := image.Rect(glassX0, glassY0, glassX1+1, glassY1+1)
 	for i, f := range frames {
-		bounds := image.Rect(0, 0, w, h)
-		disposal := byte(gif.DisposalBackground)
-		if !transparent {
-			disposal = gif.DisposalNone
-			if i > 0 {
-				bounds = window
+		for y := range h {
+			for x := range w {
+				p := f.At(x, y)
+				if p.A == 0 {
+					p = color.RGBA{}
+				}
+				img.Set(i*w+x, y, color.NRGBA(p))
 			}
 		}
-		img := image.NewPaletted(bounds, pal)
-		for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
-			for x := bounds.Min.X; x < bounds.Max.X; x++ {
-				img.Set(x, y, f.At(x, y))
-			}
-		}
-		g.Image = append(g.Image, img)
-		g.Delay = append(g.Delay, delay)
-		g.Disposal = append(g.Disposal, disposal)
 	}
-
 	file, err := os.Create(path)
 	if err != nil {
 		return err
 	}
-	if err := gif.EncodeAll(file, g); err != nil {
+	enc := png.Encoder{CompressionLevel: png.BestCompression}
+	if err := enc.Encode(file, img); err != nil {
 		_ = file.Close()
 		return err
 	}
@@ -175,23 +294,3 @@ func writePNG(path string, c *Canvas, scale int) error {
 	}
 	return file.Close()
 }
-
-// css places each sprite over the room, as percentages of the scene so it scales with it.
-func css() string {
-	var b strings.Builder
-	b.WriteString("/* Code generated by cmd/scene (just scene). DO NOT EDIT. */\n\n")
-	fmt.Fprintf(&b, ".scene {\n  aspect-ratio: %d / %d;\n  --art-px: calc(100cqw / %d);\n}\n", roomW, roomH, roomW)
-	for _, s := range sprites {
-		c := s.Frame(0)
-		fmt.Fprintf(&b, "\n.scene .%s {\n  left: %.4f%%;\n  top: %.4f%%;\n  width: %.4f%%;\n", s.Name, pct(s.X, roomW), pct(s.Y, roomH), pct(c.W, roomW))
-		if s.BobPeriod > 0 {
-			fmt.Fprintf(&b, "  animation-duration: %.1fs;\n  animation-delay: -%.1fs;\n", s.BobPeriod/2, s.BobDelay)
-		} else {
-			b.WriteString("  animation: none;\n")
-		}
-		b.WriteString("}\n")
-	}
-	return b.String()
-}
-
-func pct(v, of int) float64 { return float64(v) * 100 / float64(of) }

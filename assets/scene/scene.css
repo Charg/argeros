@@ -5,33 +5,475 @@
   --art-px: calc(100cqw / 200);
 }
 
-.scene .chris {
-  left: 8.0000%;
-  top: 35.7143%;
-  width: 14.0000%;
-  animation-duration: 1.6s;
-  animation-delay: -0.0s;
+.scene .lamp-switch {
+  --x: 59;
+  --y: 40;
+  --w: 15;
+  --h: 51;
 }
 
-.scene .coffee {
-  left: 19.5000%;
-  top: 43.7500%;
-  width: 4.0000%;
-  animation: none;
+.scene .room {
+  --x: 0;
+  --y: 0;
+  --w: 200;
+  --h: 112;
+}
+.scene .room { background-image: url("room.png"); }
+.night .scene .room { background-image: url("room-night.png"); }
+
+.scene .window {
+  --x: 127;
+  --y: 15;
+  --w: 42;
+  --h: 40;
+}
+.scene .window { background-image: url("window.png"); }
+.night .scene .window { background-image: url("window-night.png"); }
+.scene .window { animation: window 16.8s step-end infinite; }
+@keyframes window {
+  0% { background-position-x: 0; }
+  2.381% { background-position-x: calc(-42 * var(--art-px)); }
+  4.762% { background-position-x: calc(-84 * var(--art-px)); }
+  7.143% { background-position-x: calc(-126 * var(--art-px)); }
+  9.524% { background-position-x: calc(-168 * var(--art-px)); }
+  11.905% { background-position-x: calc(-210 * var(--art-px)); }
+  14.286% { background-position-x: calc(-252 * var(--art-px)); }
+  16.667% { background-position-x: calc(-294 * var(--art-px)); }
+  19.048% { background-position-x: calc(-336 * var(--art-px)); }
+  21.429% { background-position-x: calc(-378 * var(--art-px)); }
+  23.81% { background-position-x: calc(-420 * var(--art-px)); }
+  26.19% { background-position-x: calc(-462 * var(--art-px)); }
+  28.571% { background-position-x: calc(-504 * var(--art-px)); }
+  30.952% { background-position-x: calc(-546 * var(--art-px)); }
+  33.333% { background-position-x: calc(-588 * var(--art-px)); }
+  35.714% { background-position-x: calc(-630 * var(--art-px)); }
+  38.095% { background-position-x: calc(-672 * var(--art-px)); }
+  40.476% { background-position-x: calc(-714 * var(--art-px)); }
+  42.857% { background-position-x: calc(-756 * var(--art-px)); }
+  45.238% { background-position-x: calc(-798 * var(--art-px)); }
+  47.619% { background-position-x: calc(-840 * var(--art-px)); }
+  50% { background-position-x: calc(-882 * var(--art-px)); }
+  52.381% { background-position-x: calc(-924 * var(--art-px)); }
+  54.762% { background-position-x: calc(-966 * var(--art-px)); }
+  57.143% { background-position-x: calc(-1008 * var(--art-px)); }
+  59.524% { background-position-x: calc(-1050 * var(--art-px)); }
+  61.905% { background-position-x: calc(-1092 * var(--art-px)); }
+  64.286% { background-position-x: calc(-1134 * var(--art-px)); }
+  66.667% { background-position-x: calc(-1176 * var(--art-px)); }
+  69.048% { background-position-x: calc(-1218 * var(--art-px)); }
+  71.429% { background-position-x: calc(-1260 * var(--art-px)); }
+  73.81% { background-position-x: calc(-1302 * var(--art-px)); }
+  76.19% { background-position-x: calc(-1344 * var(--art-px)); }
+  78.571% { background-position-x: calc(-1386 * var(--art-px)); }
+  80.952% { background-position-x: calc(-1428 * var(--art-px)); }
+  83.333% { background-position-x: calc(-1470 * var(--art-px)); }
+  85.714% { background-position-x: calc(-1512 * var(--art-px)); }
+  88.095% { background-position-x: calc(-1554 * var(--art-px)); }
+  90.476% { background-position-x: calc(-1596 * var(--art-px)); }
+  92.857% { background-position-x: calc(-1638 * var(--art-px)); }
+  95.238% { background-position-x: calc(-1680 * var(--art-px)); }
+  97.619% { background-position-x: calc(-1722 * var(--art-px)); }
+  100% { background-position-x: calc(-1722 * var(--art-px)); }
+}
+
+.scene .plant {
+  --x: 54;
+  --y: 5;
+  --w: 21;
+  --h: 33;
+}
+.scene .plant { background-image: url("plant.png"); }
+.night .scene .plant { background-image: url("plant-night.png"); }
+.scene .plant { animation: plant 6s step-end infinite; }
+@keyframes plant {
+  0% { background-position-x: 0; }
+  8.333% { background-position-x: calc(-21 * var(--art-px)); }
+  16.667% { background-position-x: calc(-42 * var(--art-px)); }
+  25% { background-position-x: calc(-63 * var(--art-px)); }
+  33.333% { background-position-x: calc(-42 * var(--art-px)); }
+  41.667% { background-position-x: calc(-84 * var(--art-px)); }
+  50% { background-position-x: 0; }
+  58.333% { background-position-x: calc(-105 * var(--art-px)); }
+  66.667% { background-position-x: calc(-126 * var(--art-px)); }
+  75% { background-position-x: calc(-147 * var(--art-px)); }
+  83.333% { background-position-x: calc(-126 * var(--art-px)); }
+  91.667% { background-position-x: calc(-168 * var(--art-px)); }
+  100% { background-position-x: calc(-168 * var(--art-px)); }
+}
+
+.scene .screen {
+  --x: 10;
+  --y: 41;
+  --w: 27;
+  --h: 17;
+}
+.scene .screen { background-image: url("screen.png"); }
+.night .scene .screen { background-image: url("screen-night.png"); }
+.scene .screen { animation: screen 24s step-end infinite; }
+@keyframes screen {
+  0% { background-position-x: 0; }
+  0.833% { background-position-x: calc(-27 * var(--art-px)); }
+  1.667% { background-position-x: calc(-54 * var(--art-px)); }
+  2.5% { background-position-x: calc(-81 * var(--art-px)); }
+  3.333% { background-position-x: calc(-108 * var(--art-px)); }
+  4.167% { background-position-x: calc(-135 * var(--art-px)); }
+  5% { background-position-x: calc(-162 * var(--art-px)); }
+  5.833% { background-position-x: calc(-189 * var(--art-px)); }
+  6.667% { background-position-x: calc(-216 * var(--art-px)); }
+  7.5% { background-position-x: calc(-243 * var(--art-px)); }
+  8.333% { background-position-x: calc(-270 * var(--art-px)); }
+  9.167% { background-position-x: calc(-297 * var(--art-px)); }
+  10% { background-position-x: calc(-324 * var(--art-px)); }
+  10.833% { background-position-x: calc(-351 * var(--art-px)); }
+  11.667% { background-position-x: calc(-378 * var(--art-px)); }
+  12.5% { background-position-x: calc(-405 * var(--art-px)); }
+  13.333% { background-position-x: calc(-432 * var(--art-px)); }
+  14.167% { background-position-x: calc(-459 * var(--art-px)); }
+  15% { background-position-x: calc(-486 * var(--art-px)); }
+  15.833% { background-position-x: calc(-513 * var(--art-px)); }
+  16.667% { background-position-x: calc(-540 * var(--art-px)); }
+  17.5% { background-position-x: calc(-567 * var(--art-px)); }
+  18.333% { background-position-x: calc(-594 * var(--art-px)); }
+  19.167% { background-position-x: calc(-621 * var(--art-px)); }
+  20% { background-position-x: calc(-648 * var(--art-px)); }
+  20.833% { background-position-x: calc(-675 * var(--art-px)); }
+  21.667% { background-position-x: calc(-702 * var(--art-px)); }
+  22.5% { background-position-x: calc(-729 * var(--art-px)); }
+  23.333% { background-position-x: calc(-756 * var(--art-px)); }
+  24.167% { background-position-x: calc(-783 * var(--art-px)); }
+  25% { background-position-x: calc(-810 * var(--art-px)); }
+  25.833% { background-position-x: calc(-837 * var(--art-px)); }
+  26.667% { background-position-x: calc(-864 * var(--art-px)); }
+  27.5% { background-position-x: calc(-891 * var(--art-px)); }
+  28.333% { background-position-x: calc(-918 * var(--art-px)); }
+  29.167% { background-position-x: calc(-945 * var(--art-px)); }
+  30% { background-position-x: calc(-972 * var(--art-px)); }
+  31.667% { background-position-x: calc(-945 * var(--art-px)); }
+  33.333% { background-position-x: calc(-972 * var(--art-px)); }
+  35% { background-position-x: calc(-945 * var(--art-px)); }
+  36.667% { background-position-x: calc(-972 * var(--art-px)); }
+  38.333% { background-position-x: calc(-945 * var(--art-px)); }
+  40% { background-position-x: calc(-972 * var(--art-px)); }
+  41.667% { background-position-x: calc(-945 * var(--art-px)); }
+  43.333% { background-position-x: calc(-972 * var(--art-px)); }
+  45% { background-position-x: calc(-945 * var(--art-px)); }
+  46.667% { background-position-x: calc(-972 * var(--art-px)); }
+  49.167% { background-position-x: calc(-999 * var(--art-px)); }
+  50% { background-position-x: calc(-1026 * var(--art-px)); }
+  50.833% { background-position-x: calc(-1053 * var(--art-px)); }
+  51.667% { background-position-x: calc(-1080 * var(--art-px)); }
+  52.5% { background-position-x: calc(-1107 * var(--art-px)); }
+  53.333% { background-position-x: calc(-1134 * var(--art-px)); }
+  54.167% { background-position-x: calc(-1161 * var(--art-px)); }
+  55% { background-position-x: calc(-1188 * var(--art-px)); }
+  55.833% { background-position-x: calc(-1215 * var(--art-px)); }
+  56.667% { background-position-x: calc(-1242 * var(--art-px)); }
+  57.5% { background-position-x: calc(-1269 * var(--art-px)); }
+  58.333% { background-position-x: calc(-1296 * var(--art-px)); }
+  59.167% { background-position-x: calc(-1323 * var(--art-px)); }
+  60% { background-position-x: calc(-1350 * var(--art-px)); }
+  60.833% { background-position-x: calc(-1377 * var(--art-px)); }
+  61.667% { background-position-x: calc(-1404 * var(--art-px)); }
+  62.5% { background-position-x: calc(-1431 * var(--art-px)); }
+  63.333% { background-position-x: calc(-1458 * var(--art-px)); }
+  64.167% { background-position-x: calc(-1485 * var(--art-px)); }
+  65% { background-position-x: calc(-1512 * var(--art-px)); }
+  65.833% { background-position-x: calc(-1539 * var(--art-px)); }
+  66.667% { background-position-x: calc(-1566 * var(--art-px)); }
+  67.5% { background-position-x: calc(-1593 * var(--art-px)); }
+  68.333% { background-position-x: calc(-1620 * var(--art-px)); }
+  69.167% { background-position-x: calc(-1647 * var(--art-px)); }
+  70% { background-position-x: calc(-1674 * var(--art-px)); }
+  70.833% { background-position-x: calc(-1701 * var(--art-px)); }
+  71.667% { background-position-x: calc(-1728 * var(--art-px)); }
+  72.5% { background-position-x: calc(-1755 * var(--art-px)); }
+  73.333% { background-position-x: calc(-1782 * var(--art-px)); }
+  74.167% { background-position-x: calc(-1809 * var(--art-px)); }
+  75% { background-position-x: calc(-1836 * var(--art-px)); }
+  75.833% { background-position-x: calc(-1863 * var(--art-px)); }
+  76.667% { background-position-x: calc(-1890 * var(--art-px)); }
+  77.5% { background-position-x: calc(-1917 * var(--art-px)); }
+  78.333% { background-position-x: calc(-1944 * var(--art-px)); }
+  79.167% { background-position-x: calc(-1971 * var(--art-px)); }
+  80% { background-position-x: calc(-1998 * var(--art-px)); }
+  81.667% { background-position-x: calc(-1971 * var(--art-px)); }
+  83.333% { background-position-x: calc(-1998 * var(--art-px)); }
+  85% { background-position-x: calc(-1971 * var(--art-px)); }
+  85.833% { background-position-x: calc(-1998 * var(--art-px)); }
+  86.667% { background-position-x: calc(-2025 * var(--art-px)); }
+  87.5% { background-position-x: calc(-2052 * var(--art-px)); }
+  88.333% { background-position-x: calc(-2079 * var(--art-px)); }
+  89.167% { background-position-x: calc(-2106 * var(--art-px)); }
+  90% { background-position-x: calc(-2133 * var(--art-px)); }
+  90.833% { background-position-x: calc(-2160 * var(--art-px)); }
+  91.667% { background-position-x: calc(-2187 * var(--art-px)); }
+  92.5% { background-position-x: calc(-2214 * var(--art-px)); }
+  93.333% { background-position-x: calc(-2241 * var(--art-px)); }
+  94.167% { background-position-x: calc(-2268 * var(--art-px)); }
+  95% { background-position-x: calc(-2295 * var(--art-px)); }
+  95.833% { background-position-x: calc(-2322 * var(--art-px)); }
+  96.667% { background-position-x: calc(-2349 * var(--art-px)); }
+  97.5% { background-position-x: calc(-2376 * var(--art-px)); }
+  98.333% { background-position-x: calc(-2403 * var(--art-px)); }
+  99.167% { background-position-x: calc(-2430 * var(--art-px)); }
+  100% { background-position-x: calc(-2430 * var(--art-px)); }
+}
+
+.scene .motes {
+  --x: 124;
+  --y: 58;
+  --w: 52;
+  --h: 23;
+}
+.scene .motes { background-image: url("motes.png"); }
+.night .scene .motes { background-image: url("motes-night.png"); }
+.scene .motes { animation: motes 12s step-end infinite; }
+@keyframes motes {
+  0% { background-position-x: 0; }
+  2.5% { background-position-x: calc(-52 * var(--art-px)); }
+  5% { background-position-x: calc(-104 * var(--art-px)); }
+  7.5% { background-position-x: calc(-156 * var(--art-px)); }
+  10% { background-position-x: calc(-208 * var(--art-px)); }
+  12.5% { background-position-x: calc(-260 * var(--art-px)); }
+  15% { background-position-x: calc(-312 * var(--art-px)); }
+  17.5% { background-position-x: calc(-364 * var(--art-px)); }
+  20% { background-position-x: calc(-416 * var(--art-px)); }
+  22.5% { background-position-x: calc(-468 * var(--art-px)); }
+  25% { background-position-x: calc(-520 * var(--art-px)); }
+  27.5% { background-position-x: calc(-572 * var(--art-px)); }
+  30% { background-position-x: calc(-624 * var(--art-px)); }
+  32.5% { background-position-x: calc(-676 * var(--art-px)); }
+  35% { background-position-x: calc(-728 * var(--art-px)); }
+  37.5% { background-position-x: calc(-780 * var(--art-px)); }
+  40% { background-position-x: calc(-832 * var(--art-px)); }
+  42.5% { background-position-x: calc(-884 * var(--art-px)); }
+  45% { background-position-x: calc(-936 * var(--art-px)); }
+  47.5% { background-position-x: calc(-988 * var(--art-px)); }
+  50% { background-position-x: calc(-1040 * var(--art-px)); }
+  52.5% { background-position-x: calc(-1092 * var(--art-px)); }
+  55% { background-position-x: calc(-1144 * var(--art-px)); }
+  57.5% { background-position-x: calc(-1196 * var(--art-px)); }
+  60% { background-position-x: calc(-1248 * var(--art-px)); }
+  62.5% { background-position-x: calc(-1300 * var(--art-px)); }
+  65% { background-position-x: calc(-1352 * var(--art-px)); }
+  67.5% { background-position-x: calc(-1404 * var(--art-px)); }
+  70% { background-position-x: calc(-1456 * var(--art-px)); }
+  72.5% { background-position-x: calc(-1508 * var(--art-px)); }
+  75% { background-position-x: calc(-1560 * var(--art-px)); }
+  77.5% { background-position-x: calc(-1612 * var(--art-px)); }
+  80% { background-position-x: calc(-1664 * var(--art-px)); }
+  82.5% { background-position-x: calc(-1716 * var(--art-px)); }
+  85% { background-position-x: calc(-1768 * var(--art-px)); }
+  87.5% { background-position-x: calc(-1820 * var(--art-px)); }
+  90% { background-position-x: calc(-1872 * var(--art-px)); }
+  92.5% { background-position-x: calc(-1924 * var(--art-px)); }
+  95% { background-position-x: calc(-1976 * var(--art-px)); }
+  97.5% { background-position-x: calc(-2028 * var(--art-px)); }
+  100% { background-position-x: calc(-2028 * var(--art-px)); }
+}
+
+.scene .chris {
+  --x: 16;
+  --y: 40;
+  --w: 32;
+  --h: 62;
+  --react-duration: 2.4s;
+}
+.scene .chris .idle { background-image: url("chris.png"); }
+.night .scene .chris .idle { background-image: url("chris-night.png"); }
+.scene .chris .idle { animation: chris 24s step-end infinite; }
+@keyframes chris {
+  0% { background-position-x: 0; }
+  2.5% { background-position-x: calc(-32 * var(--art-px)); }
+  5% { background-position-x: calc(-64 * var(--art-px)); }
+  7.5% { background-position-x: calc(-96 * var(--art-px)); }
+  10% { background-position-x: calc(-128 * var(--art-px)); }
+  12.5% { background-position-x: calc(-160 * var(--art-px)); }
+  15% { background-position-x: calc(-192 * var(--art-px)); }
+  16.667% { background-position-x: calc(-224 * var(--art-px)); }
+  17.5% { background-position-x: calc(-256 * var(--art-px)); }
+  20% { background-position-x: 0; }
+  22.5% { background-position-x: calc(-32 * var(--art-px)); }
+  25% { background-position-x: calc(-64 * var(--art-px)); }
+  26.667% { background-position-x: calc(-288 * var(--art-px)); }
+  27.5% { background-position-x: calc(-320 * var(--art-px)); }
+  29.167% { background-position-x: calc(-352 * var(--art-px)); }
+  30% { background-position-x: calc(-384 * var(--art-px)); }
+  32.5% { background-position-x: calc(-416 * var(--art-px)); }
+  33.333% { background-position-x: calc(-448 * var(--art-px)); }
+  34.167% { background-position-x: calc(-480 * var(--art-px)); }
+  35% { background-position-x: calc(-512 * var(--art-px)); }
+  36.667% { background-position-x: calc(-544 * var(--art-px)); }
+  43.333% { background-position-x: calc(-576 * var(--art-px)); }
+  45% { background-position-x: calc(-608 * var(--art-px)); }
+  45.833% { background-position-x: calc(-288 * var(--art-px)); }
+  47.5% { background-position-x: calc(-320 * var(--art-px)); }
+  50% { background-position-x: calc(-640 * var(--art-px)); }
+  52.5% { background-position-x: calc(-672 * var(--art-px)); }
+  55% { background-position-x: calc(-224 * var(--art-px)); }
+  57.5% { background-position-x: calc(-256 * var(--art-px)); }
+  60% { background-position-x: calc(-704 * var(--art-px)); }
+  62.5% { background-position-x: calc(-736 * var(--art-px)); }
+  65% { background-position-x: calc(-288 * var(--art-px)); }
+  66.667% { background-position-x: calc(-64 * var(--art-px)); }
+  67.5% { background-position-x: calc(-96 * var(--art-px)); }
+  70% { background-position-x: calc(-640 * var(--art-px)); }
+  72.5% { background-position-x: calc(-672 * var(--art-px)); }
+  75% { background-position-x: calc(-224 * var(--art-px)); }
+  76.667% { background-position-x: calc(-192 * var(--art-px)); }
+  77.5% { background-position-x: calc(-768 * var(--art-px)); }
+  80% { background-position-x: calc(-704 * var(--art-px)); }
+  82.5% { background-position-x: calc(-736 * var(--art-px)); }
+  83.333% { background-position-x: calc(-32 * var(--art-px)); }
+  85% { background-position-x: calc(-64 * var(--art-px)); }
+  87.5% { background-position-x: calc(-96 * var(--art-px)); }
+  90% { background-position-x: calc(-640 * var(--art-px)); }
+  92.5% { background-position-x: calc(-672 * var(--art-px)); }
+  93.333% { background-position-x: calc(-160 * var(--art-px)); }
+  95% { background-position-x: calc(-192 * var(--art-px)); }
+  97.5% { background-position-x: calc(-768 * var(--art-px)); }
+  100% { background-position-x: calc(-768 * var(--art-px)); }
+}
+.scene .chris .react { background-image: url("chris-react.png"); }
+.night .scene .chris .react { background-image: url("chris-react-night.png"); }
+.scene .chris.reacting .react { animation: chris-react 2.4s step-end forwards; }
+@keyframes chris-react {
+  0% { background-position-x: calc(-32 * var(--art-px)); }
+  8.333% { background-position-x: calc(-64 * var(--art-px)); }
+  16.667% { background-position-x: calc(-96 * var(--art-px)); }
+  25% { background-position-x: 0; }
+  33.333% { background-position-x: calc(-128 * var(--art-px)); }
+  41.667% { background-position-x: 0; }
+  50% { background-position-x: calc(-160 * var(--art-px)); }
+  58.333% { background-position-x: calc(-192 * var(--art-px)); }
+  66.667% { background-position-x: calc(-160 * var(--art-px)); }
+  75% { background-position-x: calc(-224 * var(--art-px)); }
+  83.333% { background-position-x: calc(-256 * var(--art-px)); }
+  91.667% { background-position-x: calc(-288 * var(--art-px)); }
+  100% { background-position-x: calc(-288 * var(--art-px)); }
 }
 
 .scene .grace {
-  left: 42.0000%;
-  top: 42.8571%;
-  width: 14.0000%;
-  animation-duration: 2.0s;
-  animation-delay: -1.3s;
+  --x: 84;
+  --y: 48;
+  --w: 28;
+  --h: 44;
+  --react-duration: 2.4s;
+}
+.scene .grace .idle { background-image: url("grace.png"); }
+.night .scene .grace .idle { background-image: url("grace-night.png"); }
+.scene .grace .idle { animation: grace 20s step-end infinite; }
+@keyframes grace {
+  0% { background-position-x: 0; }
+  15% { background-position-x: calc(-28 * var(--art-px)); }
+  20% { background-position-x: calc(-56 * var(--art-px)); }
+  24% { background-position-x: calc(-28 * var(--art-px)); }
+  25% { background-position-x: calc(-84 * var(--art-px)); }
+  28% { background-position-x: 0; }
+  40% { background-position-x: calc(-28 * var(--art-px)); }
+  50% { background-position-x: calc(-112 * var(--art-px)); }
+  51% { background-position-x: calc(-140 * var(--art-px)); }
+  52% { background-position-x: calc(-168 * var(--art-px)); }
+  53% { background-position-x: calc(-196 * var(--art-px)); }
+  54% { background-position-x: 0; }
+  65% { background-position-x: calc(-28 * var(--art-px)); }
+  72% { background-position-x: calc(-56 * var(--art-px)); }
+  75% { background-position-x: calc(-224 * var(--art-px)); }
+  78% { background-position-x: calc(-252 * var(--art-px)); }
+  79% { background-position-x: calc(-224 * var(--art-px)); }
+  82% { background-position-x: calc(-84 * var(--art-px)); }
+  84% { background-position-x: 0; }
+  90% { background-position-x: calc(-28 * var(--art-px)); }
+  100% { background-position-x: calc(-28 * var(--art-px)); }
+}
+.scene .grace .react { background-image: url("grace-react.png"); }
+.night .scene .grace .react { background-image: url("grace-react-night.png"); }
+.scene .grace.reacting .react { animation: grace-react 2.4s step-end forwards; }
+@keyframes grace-react {
+  0% { background-position-x: calc(-28 * var(--art-px)); }
+  8.333% { background-position-x: 0; }
+  16.667% { background-position-x: calc(-56 * var(--art-px)); }
+  25% { background-position-x: 0; }
+  33.333% { background-position-x: calc(-56 * var(--art-px)); }
+  41.667% { background-position-x: 0; }
+  50% { background-position-x: calc(-56 * var(--art-px)); }
+  58.333% { background-position-x: 0; }
+  66.667% { background-position-x: calc(-56 * var(--art-px)); }
+  75% { background-position-x: 0; }
+  83.333% { background-position-x: calc(-56 * var(--art-px)); }
+  91.667% { background-position-x: calc(-28 * var(--art-px)); }
+  100% { background-position-x: calc(-28 * var(--art-px)); }
 }
 
 .scene .milk {
-  left: 72.5000%;
-  top: 68.7500%;
-  width: 13.0000%;
-  animation-duration: 1.2s;
-  animation-delay: -0.6s;
+  --x: 145;
+  --y: 75;
+  --w: 26;
+  --h: 34;
+  --react-duration: 1.8s;
+}
+.scene .milk .idle { background-image: url("milk.png"); }
+.night .scene .milk .idle { background-image: url("milk-night.png"); }
+.scene .milk .idle { animation: milk 18s step-end infinite; }
+@keyframes milk {
+  0% { background-position-x: 0; }
+  0.833% { background-position-x: calc(-26 * var(--art-px)); }
+  1.667% { background-position-x: calc(-52 * var(--art-px)); }
+  2.5% { background-position-x: calc(-26 * var(--art-px)); }
+  3.333% { background-position-x: 0; }
+  4.167% { background-position-x: calc(-26 * var(--art-px)); }
+  5% { background-position-x: calc(-52 * var(--art-px)); }
+  5.833% { background-position-x: calc(-26 * var(--art-px)); }
+  6.667% { background-position-x: 0; }
+  7.5% { background-position-x: calc(-26 * var(--art-px)); }
+  8.333% { background-position-x: calc(-52 * var(--art-px)); }
+  9.167% { background-position-x: calc(-26 * var(--art-px)); }
+  10% { background-position-x: calc(-78 * var(--art-px)); }
+  16.667% { background-position-x: calc(-26 * var(--art-px)); }
+  25% { background-position-x: calc(-104 * var(--art-px)); }
+  26.667% { background-position-x: calc(-130 * var(--art-px)); }
+  33.333% { background-position-x: calc(-104 * var(--art-px)); }
+  35% { background-position-x: calc(-26 * var(--art-px)); }
+  43.333% { background-position-x: calc(-78 * var(--art-px)); }
+  45% { background-position-x: calc(-156 * var(--art-px)); }
+  46.667% { background-position-x: calc(-78 * var(--art-px)); }
+  50% { background-position-x: calc(-26 * var(--art-px)); }
+  53.333% { background-position-x: calc(-182 * var(--art-px)); }
+  60% { background-position-x: calc(-208 * var(--art-px)); }
+  61.667% { background-position-x: calc(-234 * var(--art-px)); }
+  63.333% { background-position-x: calc(-208 * var(--art-px)); }
+  66.667% { background-position-x: calc(-26 * var(--art-px)); }
+  73.333% { background-position-x: 0; }
+  74.167% { background-position-x: calc(-26 * var(--art-px)); }
+  75% { background-position-x: calc(-52 * var(--art-px)); }
+  75.833% { background-position-x: calc(-26 * var(--art-px)); }
+  76.667% { background-position-x: calc(-260 * var(--art-px)); }
+  77.5% { background-position-x: calc(-78 * var(--art-px)); }
+  78.333% { background-position-x: calc(-286 * var(--art-px)); }
+  79.167% { background-position-x: calc(-78 * var(--art-px)); }
+  80% { background-position-x: calc(-260 * var(--art-px)); }
+  80.833% { background-position-x: calc(-78 * var(--art-px)); }
+  81.667% { background-position-x: calc(-286 * var(--art-px)); }
+  82.5% { background-position-x: calc(-78 * var(--art-px)); }
+  83.333% { background-position-x: calc(-26 * var(--art-px)); }
+  93.333% { background-position-x: calc(-78 * var(--art-px)); }
+  100% { background-position-x: calc(-78 * var(--art-px)); }
+}
+.scene .milk .react { background-image: url("milk-react.png"); }
+.night .scene .milk .react { background-image: url("milk-react-night.png"); }
+.scene .milk.reacting .react { animation: milk-react 1.8s step-end forwards; }
+@keyframes milk-react {
+  0% { background-position-x: calc(-26 * var(--art-px)); }
+  8.333% { background-position-x: calc(-52 * var(--art-px)); }
+  16.667% { background-position-x: 0; }
+  25% { background-position-x: calc(-52 * var(--art-px)); }
+  33.333% { background-position-x: calc(-26 * var(--art-px)); }
+  41.667% { background-position-x: calc(-78 * var(--art-px)); }
+  50% { background-position-x: calc(-26 * var(--art-px)); }
+  58.333% { background-position-x: calc(-78 * var(--art-px)); }
+  66.667% { background-position-x: calc(-26 * var(--art-px)); }
+  75% { background-position-x: calc(-78 * var(--art-px)); }
+  83.333% { background-position-x: calc(-26 * var(--art-px)); }
+  91.667% { background-position-x: calc(-78 * var(--art-px)); }
+  100% { background-position-x: calc(-78 * var(--art-px)); }
 }

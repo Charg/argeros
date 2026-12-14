@@ -1,6 +1,9 @@
 package main
 
-import "math"
+import (
+	"image"
+	"math"
+)
 
 const (
 	roomW, roomH = 200, 112
@@ -21,23 +24,34 @@ var (
 	terracota = lit(hex("#c96f4a"), hex("#a9583a"), hex("#de8a62"), hex("#7f4029"))
 )
 
-// Room draws the background; frame moves the clouds one pixel along.
-func Room(frame int) *Canvas {
+// Room draws the room t seconds in, by day or by night. Only the pixels inside clip are drawn: the
+// page shows the whole room once, then animates small parts of it over the top.
+func Room(t float64, night bool, clip image.Rectangle) *Canvas {
 	c := NewCanvas(roomW, roomH)
-	wall(c)
-	window(c, frame)
-	floor(c)
+	c.Clip = clip
+	wall(c, night)
+	window(c, t, night)
+	floor(c, night)
 	desk(c)
+	screen(c, t, night)
+	lamp(c, night)
 	couch(c)
 	dogBed(c)
-	plants(c)
+	plants(c, t)
+	if night {
+		Light(c, 0, 0)
+	} else {
+		motes(c, t)
+	}
 	return c
 }
 
-func wall(c *Canvas) {
+func wall(c *Canvas, night bool) {
 	c.Draw(Box(0, 0, roomW-1, 80), flat(hex("#efdcb9")))
-	// A warm glow on the wall around the window.
-	c.Draw(Ellipse(148, 36, 62, 40), flat(hex("#f4e4c4")))
+	if !night {
+		// A warm glow on the wall around the window.
+		c.Draw(Ellipse(148, 36, 62, 40), flat(hex("#f4e4c4")))
+	}
 	// Wainscot panelling and its rail.
 	c.Draw(Box(0, 66, roomW-1, 77), flat(hex("#d9b48a")))
 	for x := 4; x < roomW; x += 9 {
@@ -58,52 +72,74 @@ func wall(c *Canvas) {
 	c.Draw(Poly(14, 25, 14, 20, 20, 25), flat(hex("#7aa865")))
 }
 
-func window(c *Canvas, frame int) {
+func window(c *Canvas, t float64, night bool) {
+	// tone is a colour outside: its day one, or by night its night one, which the night doesn't dim.
+	tone := func(day, nightCol string) Paint {
+		if night {
+			return glow(hex(nightCol), true)
+		}
+		return flat(hex(day))
+	}
 	sky := []struct {
-		y   int
-		col string
-	}{{glassY0, "#86bde3"}, {22, "#97c9e9"}, {29, "#a9d3ee"}, {36, "#bfdff2"}, {43, "#d4eaf4"}}
+		y          int
+		day, night string
+	}{
+		{glassY0, "#86bde3", "#1c2448"}, {22, "#97c9e9", "#222c52"}, {29, "#a9d3ee", "#29345c"},
+		{36, "#bfdff2", "#313e66"}, {43, "#d4eaf4", "#3a4870"},
+	}
 	for i, band := range sky {
 		end := glassY1
 		if i+1 < len(sky) {
 			end = sky[i+1].y - 1
 		}
-		c.Draw(Box(glassX0, band.y, glassX1, end), flat(hex(band.col)))
+		c.Draw(Box(glassX0, band.y, glassX1, end), tone(band.day, band.night))
 	}
 
-	// Clouds live on a strip glassW wide that wraps, shifted one pixel a frame.
+	// The clouds move a pixel every 0.4 s.
+	step := int(math.Floor(t / 0.4))
+	glass := Box(glassX0, glassY0, glassX1, glassY1)
+	if night {
+		// Stars, twinkling in turn, and a crescent moon.
+		stars := [][2]int{{131, 18}, {136, 25}, {145, 17}, {150, 30}, {157, 16}, {166, 31}, {133, 31}, {167, 17}, {145, 27}, {159, 30}}
+		for i, s := range stars {
+			col := "#fdf6d8"
+			if (step+i*3)%9 < 2 {
+				col = "#7d88ae"
+			}
+			c.Draw(Box(s[0], s[1], s[0], s[1]), glow(hex(col), true))
+		}
+		c.Draw(Minus(Ellipse(140.5, 21.5, 3.6, 3.6), Ellipse(142.5, 20.2, 3, 3)), glow(hex("#fbf1c7"), true))
+	}
+
+	// Clouds live on a strip glassW wide that wraps, shifted one pixel a step.
 	cloud := Union(
 		Ellipse(9, 22, 6.5, 2.6), Ellipse(11, 19.8, 3.8, 2.8), Ellipse(5.5, 21, 3, 2.2),
 		Ellipse(30, 30, 5, 2), Ellipse(32, 28.2, 3, 2.2), Ellipse(27, 29.5, 2.2, 1.6),
-		Ellipse(20, 40, 3.5, 1.3), Ellipse(21, 39, 1.8, 1.2),
 	)
 	strip := func(x, y float64) bool {
-		u := math.Mod(x-glassX0-float64(frame), glassW)
+		u := math.Mod(x-glassX0-float64(step), glassW)
 		if u < 0 {
 			u += glassW
 		}
 		return cloud(u, y) || cloud(u+glassW, y) || cloud(u-glassW, y)
 	}
-	glass := Box(glassX0, glassY0, glassX1, glassY1)
-	clouds := Inter(glass, strip)
-	c.Draw(clouds, Paint{Fill: hex("#ffffff"), Shade: hex("#dce9f2"), ShadeAt: [2]int{0, 1}})
-
-	// Hills, trees and a little red-roofed house.
-	c.Draw(Inter(glass, Ellipse(138, 60, 34, 12)), flat(hex("#a9cf93")))
-	c.Draw(Inter(glass, Union(Ellipse(131, 48, 3, 3.5), Ellipse(135, 47.5, 2.5, 3))), flat(hex("#76ad66")))
-	c.Draw(Inter(glass, Box(151, 46, 156, 49)), flat(hex("#fbf3e4")))
-	c.Draw(Inter(glass, Poly(149.5, 46, 153.5, 42.5, 157.5, 46)), flat(hex("#c8553d")))
-	c.Draw(Inter(glass, Box(153, 48, 153, 49)), flat(hex("#8a5a3a")))
-	c.Draw(Inter(glass, Ellipse(163, 63, 26, 13)), flat(hex("#7fb36a")))
-	c.Draw(Inter(glass, Union(Ellipse(163, 48, 3, 4), Ellipse(166.5, 49.5, 2.5, 3))), flat(hex("#5a9a58")))
-
-	// Glints on the glass.
-	glint := hex("#eaf5fb")
-	for i := range 4 {
-		c.Set(130+i, 27-i, glint)
-		c.Set(151+i, 51-i, glint)
+	puff := Paint{Fill: hex("#ffffff"), Shade: hex("#dce9f2"), ShadeAt: [2]int{0, 1}}
+	if night {
+		puff = Paint{Fill: hex("#4b5880"), Shade: hex("#3d4970"), ShadeAt: [2]int{0, 1}, Glow: true}
 	}
-	c.Set(132, 27, glint)
+	c.Draw(Inter(glass, strip), puff)
+
+	goldenGate(c, step, night, tone)
+
+	if !night {
+		// Glints on the glass.
+		glint := flat(hex("#eaf5fb"))
+		for i := range 4 {
+			c.Draw(Box(130+i, 27-i, 130+i, 27-i), glint)
+			c.Draw(Box(151+i, 51-i, 151+i, 51-i), glint)
+		}
+		c.Draw(Box(132, 27, 132, 27), glint)
+	}
 
 	frameP := lined(hex("#f6eddc"), hex("#a38469"))
 	c.Draw(Minus(Box(124, 12, 171, 57), glass), frameP)
@@ -129,13 +165,12 @@ func window(c *Canvas, frame int) {
 	c.Draw(Box(111, 8, 184, 9), darkWood)
 }
 
-func floor(c *Canvas) {
-	sun := Poly(124, 81, 174, 81, 199, 106, 199, 111, 150, 111)
-	for y := 81; y < roomH; y++ {
+func floor(c *Canvas, night bool) {
+	for y := max(81, c.Clip.Min.Y); y < min(roomH, c.Clip.Max.Y); y++ {
 		row := (y - 81) / 5
-		for x := range roomW {
+		for x := c.Clip.Min.X; x < c.Clip.Max.X; x++ {
 			seam := (y-81)%5 == 4 || (x+row*23)%41 == 0
-			in := hit(sun, x, y)
+			in := !night && hit(lightPatch, x, y)
 			switch {
 			case seam && in:
 				c.Set(x, y, sunSeam)
@@ -168,15 +203,80 @@ func desk(c *Canvas) {
 	c.Draw(Box(22, 60, 26, 62), lined(hex("#3c4250"), hex("#262a33")))
 	c.Draw(Box(18, 63, 30, 63), flat(hex("#3c4250")))
 	c.Draw(Box(8, 39, 38, 59), lined(hex("#3c4250"), hex("#262a33")))
-	c.Draw(Box(10, 41, 36, 57), flat(hex("#23384a")))
-	code := []string{"#8fd1c1", "#f2c879", "#e49a8c", "#a7b8e8", "#8fd1c1", "#f2c879", "#a7b8e8", "#e49a8c"}
-	indent := []int{0, 2, 4, 4, 2, 4, 0, 2}
-	length := []int{12, 16, 9, 14, 18, 7, 11, 15}
-	for i, col := range code {
-		x := 12 + indent[i]
-		c.Draw(Box(x, 42+2*i, x+length[i]-1, 42+2*i), flat(hex(col)))
-	}
 	c.Draw(Box(17, 62, 35, 63), Paint{Fill: hex("#e8e2d6"), Shade: hex("#c9c1b1"), ShadeAt: [2]int{0, 1}})
+}
+
+// code is the listing Chris types, one coloured bar a line. He types all of it once a loop.
+var code = []struct {
+	col            string
+	indent, length int
+}{
+	{"#8fd1c1", 0, 12}, {"#f2c879", 2, 16}, {"#e49a8c", 4, 9}, {"#a7b8e8", 4, 14},
+	{"#8fd1c1", 2, 18}, {"#f2c879", 4, 7}, {"#a7b8e8", 2, 11}, {"#e49a8c", 0, 15},
+}
+
+// screen is Chris's monitor t seconds into his loop: the last lines of code, the one he's on
+// typed as far as he's got, and the cursor, which blinks while he stops to think.
+func screen(c *Canvas, t float64, night bool) {
+	c.Draw(Box(10, 41, 36, 57), glow(hex("#23384a"), night))
+	line, chars := typed(t)
+	for row := range 8 {
+		l := code[mod(line-7+row, len(code))]
+		n, y, x := l.length, 42+2*row, 12+l.indent
+		if row == 7 {
+			n = chars
+		}
+		if n > 0 {
+			c.Draw(Box(x, y, x+n-1, y), glow(hex(l.col), night))
+		}
+		if row == 7 && (chrisAt(t).typing || int(t/0.4)%2 == 0) {
+			c.Draw(Box(x+n, y-1, x+n, y), glow(hex("#fdf6e3"), night))
+		}
+	}
+}
+
+// typed is how far Chris has got t seconds into his loop: whole lines, then characters of the next.
+func typed(t float64) (line, chars int) {
+	total, done := 0, 0
+	for i := range int(math.Round(chrisLoop / typeStep)) {
+		at := float64(i)*typeStep + eps
+		if chrisAt(at).typing {
+			total++
+			if at < t {
+				done++
+			}
+		}
+	}
+	sum := 0
+	for _, l := range code {
+		sum += l.length
+	}
+	chars = done * sum / total
+	for chars >= code[mod(line, len(code))].length {
+		chars -= code[mod(line, len(code))].length
+		line++
+	}
+	return line, chars
+}
+
+func mod(a, n int) int { return ((a % n) + n) % n }
+
+// lampSwitch covers the floor lamp: the page makes it a button that turns night on and off.
+var lampSwitch = image.Rect(59, 40, 74, 91)
+
+// lamp is the floor lamp between the desk and the couch, lit at night.
+func lamp(c *Canvas, night bool) {
+	c.Draw(Ellipse(67, 89.5, 6, 1.2), flat(shadow))
+	c.Draw(Box(66, 50, 66, 87), flat(hex("#6e5a46")))
+	c.Draw(Ellipse(66, 88.5, 3.5, 1.2), lined(hex("#7d6650"), hex("#4f3f31")))
+	shade := lit(hex("#f3e3c3"), hex("#ddc8a2"), hex("#fbf1dc"), hex("#a38469"))
+	if night {
+		shade = Paint{
+			Fill: hex("#ffd98a"), Shade: hex("#f5c26a"), Light: hex("#ffeab8"), Line: hex("#b9874a"),
+			ShadeAt: [2]int{-2, 2}, LightAt: [2]int{1, -1}, Glow: true,
+		}
+	}
+	c.Draw(Poly(60.5, 50.5, 71.5, 50.5, 69, 41, 63, 41), shade)
 }
 
 func couch(c *Canvas) {
@@ -202,7 +302,7 @@ func dogBed(c *Canvas) {
 	})
 }
 
-func plants(c *Canvas) {
+func plants(c *Canvas, t float64) {
 	// A big leafy plant in the corner.
 	stem := flat(hex("#4f7d3f"))
 	c.Draw(Capsule(190, 92, 186, 80, 0.6), stem)
@@ -215,12 +315,108 @@ func plants(c *Canvas) {
 
 	// A hanging plant on a cord from the beam.
 	c.Draw(Box(64, 5, 64, 10), flat(hex("#8a5a3a")))
+	// The vines sway, the lower leaves furthest, through a 6 s swing.
+	swing := 2 * math.Sin(2*math.Pi*t/6)
+	sway := func(y float64) float64 { return math.Round(swing * (y - 12) / 22) }
 	vine := flat(hex("#4f8c4a"))
-	c.Draw(Capsule(61, 13, 59, 30, 0.5), vine)
-	c.Draw(Capsule(64, 14, 65, 24, 0.5), vine)
-	c.Draw(Capsule(67, 13, 69, 34, 0.5), vine)
+	c.Draw(Capsule(61, 13, 59+sway(30), 30, 0.5), vine)
+	c.Draw(Capsule(64, 14, 65+sway(24), 24, 0.5), vine)
+	c.Draw(Capsule(67, 13, 69+sway(34), 34, 0.5), vine)
 	for _, l := range [][2]float64{{59, 18}, {60, 24}, {58.5, 29}, {65, 19}, {65.5, 23}, {68, 18}, {68.5, 25}, {69.5, 31}} {
-		c.Draw(Ellipse(l[0], l[1], 1.4, 1.1), flat(hex("#68a85c")))
+		c.Draw(Ellipse(l[0]+sway(l[1]), l[1], 1.4, 1.1), flat(hex("#68a85c")))
 	}
 	c.Draw(Ellipse(64, 12.5, 4.5, 3), lit(hex("#efe6d6"), hex("#d9cdb8"), hex("#fbf6ec"), hex("#a38469")))
+}
+
+// motes are specks of dust drifting down through the sunbeam, round a 12 s loop.
+func motes(c *Canvas, t float64) {
+	beam := Poly(127, 58, 168, 58, 174, 81, 124, 81)
+	for _, m := range [][3]float64{{132, 0, 0}, {140, 9, 0.3}, {149, 4, 0.6}, {157, 15, 0.2}, {163, 7, 0.8}, {145, 18, 0.45}, {136, 13, 0.7}} {
+		x := int(math.Round(m[0] + 2*math.Sin(2*math.Pi*(t/6+m[2]))))
+		y := 59 + int(math.Mod(m[1]+t*21/12, 21))
+		if hit(beam, x, y) {
+			c.Draw(Box(x, y, x, y), flat(hex("#fffbf0")))
+		}
+	}
+}
+
+// goldenGate is the view from the window: the Golden Gate Bridge over the bay, the Marin headlands
+// behind it and fog rolling in under the towers, a pixel every step. At night the deck is lit.
+func goldenGate(c *Canvas, step int, night bool, tone func(day, night string) Paint) {
+	glass := Box(glassX0, glassY0, glassX1, glassY1)
+	in := func(m Mask) Mask { return Inter(glass, m) }
+	px := func(x, y int, p Paint) { c.Draw(in(Box(x, y, x, y)), p) }
+
+	// The headlands, then the water in front of them.
+	c.Draw(in(Union(Ellipse(128, 46, 15, 7), Ellipse(168, 45, 12, 6.5))), tone("#8fae6e", "#2b4544"))
+	c.Draw(in(Box(glassX0, 45, glassX1, glassY1)), tone("#5b8fb5", "#1c2a48"))
+	for _, g := range [][2]int{{131, 50}, {144, 48}, {152, 52}, {158, 49}, {165, 53}, {137, 53}} {
+		px(g[0], g[1], tone("#a9d0e6", "#2c3d62"))
+	}
+
+	// Seen from the shore, as from Baker Beach: the near tower big on the right, the far one small
+	// on the left, the deck between them and the main cable sweeping down from one to the other.
+	red, dark := tone("#c0362c", "#6a2b30"), tone("#8e2a22", "#43202a")
+	const deck = 42
+	c.Draw(in(Union(Box(132, 27, 132, 46), Box(135, 27, 135, 46), Box(132, 27, 135, 27), Box(132, 31, 135, 31), Box(132, 38, 135, 38))), red)
+	c.Draw(in(Box(glassX0, deck, glassX1, deck)), red)
+	c.Draw(in(Box(glassX0, deck+1, glassX1, deck+1)), dark)
+	cable := map[int]int{} // the cable's height in each column of the main span
+	curve := func(x0, y0, cx, cy, x1, y1 float64, main bool) {
+		for i := range 400 {
+			t := float64(i) / 399
+			x := int(math.Round((1-t)*(1-t)*x0 + 2*(1-t)*t*cx + t*t*x1))
+			y := int(math.Round((1-t)*(1-t)*y0 + 2*(1-t)*t*cy + t*t*y1))
+			if y >= deck {
+				continue
+			}
+			px(x, y, red)
+			if main {
+				if old, ok := cable[x]; !ok || y > old {
+					cable[x] = y
+				}
+			}
+		}
+	}
+	curve(158.5, 17, 142, 50, 133.5, 27, true)
+	curve(158.5, 17, 163, 25, 170, 33, false)
+	curve(133.5, 27, 130, 31, 126, 35, false)
+	for x, y := range cable {
+		// Suspender cables down to the deck, every third column.
+		if x > 136 && x < 156 && x%3 == 0 {
+			c.Draw(in(Box(x, y+1, x, deck-1)), tone("#d98275", "#55282d"))
+		}
+	}
+	c.Draw(in(Union(Box(156, 17, 157, 48), Box(160, 17, 161, 48))), red)
+	for _, y := range []int{17, 22, 28, 35} {
+		c.Draw(in(Box(156, y, 161, y)), red)
+	}
+	c.Draw(in(Box(156, 16, 157, 16)), dark)
+	c.Draw(in(Box(160, 16, 161, 16)), dark)
+	if night {
+		for x := glassX0 + 1; x <= glassX1; x += 3 {
+			px(x, deck-1, tone("", "#ffd27a"))
+			px(x, deck+4, tone("", "#7a6a4a")) // their reflections in the water
+		}
+		px(133, 26, tone("", "#ff6a55"))
+		px(158, 15, tone("", "#ff6a55"))
+	}
+
+	// Fog rolls in low over the water, under the tops of the towers.
+	bank := Union(
+		Ellipse(6, 46, 7, 2.4), Ellipse(11, 44.6, 4, 2), Ellipse(17, 46.5, 5, 1.8),
+		Ellipse(27, 45.5, 6, 2.2), Ellipse(31, 44, 3.5, 1.8), Ellipse(38, 47, 4, 1.4),
+	)
+	fog := func(x, y float64) bool {
+		u := math.Mod(x-glassX0-float64(step), glassW)
+		if u < 0 {
+			u += glassW
+		}
+		return bank(u, y) || bank(u+glassW, y) || bank(u-glassW, y)
+	}
+	puff := Paint{Fill: hex("#f4f6f8"), Shade: hex("#dfe6ec"), ShadeAt: [2]int{0, 1}}
+	if night {
+		puff = Paint{Fill: hex("#5d6888"), Shade: hex("#4b5577"), ShadeAt: [2]int{0, 1}, Glow: true}
+	}
+	c.Draw(in(fog), puff)
 }
