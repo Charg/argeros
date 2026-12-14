@@ -22,13 +22,15 @@ type App struct {
 	logger *slog.Logger
 	loc    *time.Location
 	now    func() time.Time
+	// csrf refuses cross-origin POSTs from friends' pages; the hosts' go through RequireHost.
+	csrf *http.CrossOriginProtection
 }
 
 var _ site.Migrator = (*App)(nil)
 
 // New makes the events app.
 func New() *App {
-	return &App{logger: slog.New(slog.DiscardHandler), loc: time.Local, now: time.Now}
+	return &App{logger: slog.New(slog.DiscardHandler), loc: time.Local, now: time.Now, csrf: http.NewCrossOriginProtection()}
 }
 
 // Name implements site.App.
@@ -55,6 +57,14 @@ func (a *App) Register(mux *http.ServeMux, deps site.Deps) {
 	mux.HandleFunc("GET /events/{$}", a.list)
 	mux.HandleFunc("GET /events/{id}", a.event)
 	mux.HandleFunc("GET /events/images/{name}", a.image)
+
+	// Friends: ask to come, confirm by the emailed link, manage the request by its secret link.
+	friend := func(pattern string, f http.HandlerFunc) { mux.Handle(pattern, a.csrf.Handler(f)) }
+	friend("POST /events/ask/{id}", a.ask)
+	mux.HandleFunc("GET /events/c/{token}", a.confirmation)
+	friend("POST /events/c/{token}", a.confirm)
+	mux.HandleFunc("GET /events/r/{token}", a.manage)
+	friend("POST /events/r/{token}", a.change)
 
 	host := func(pattern string, f http.HandlerFunc) { mux.Handle(pattern, deps.Hosts.RequireHost(f)) }
 	host("GET /events/admin", a.admin)

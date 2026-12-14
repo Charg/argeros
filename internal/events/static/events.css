@@ -163,6 +163,27 @@ h3 { font-size: 1.15rem; margin: 0 0 0.25rem; }
 .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin: 1rem 0; }
 .preview { margin-top: 2rem; }
 
+/* Friends: who's coming, and the tag-along form. */
+.turnout { margin: 0.75rem 0 0; }
+.initials { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0 0 0.25rem; }
+.initial {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 700;
+}
+.counts { margin: 0; font-size: 0.9rem; opacity: 0.85; }
+.ask { margin: 1.5rem 0; }
+.ask summary { list-style: none; }
+.ask summary::-webkit-details-marker { display: none; }
+.ask[open] summary { margin-bottom: 1rem; }
+.hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.state { font-weight: 700; font-size: 1.1rem; }
+
 @media (prefers-reduced-motion: no-preference) {
   .card, .button, button { transition: transform 0.15s, box-shadow 0.15s; }
   .card:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgb(90 66 50 / 0.15); }

@@ -9,11 +9,26 @@
 {{- with .Blurb}}
 <p class="blurb">{{.}}</p>
 {{- end}}
+{{template "turnout" .Turnout}}
+{{- if .Open}}
+<p><a class="button" href="/events/{{.ID}}?ask#tag-along">Tag along<span class="sr-only"> to {{.Title}}</span></a></p>
+{{- end}}
 {{- if .CanEdit}}
 <p class="edit"><a href="/events/admin/{{.ID}}">Edit<span class="sr-only"> {{.Title}}</span></a></p>
 {{- end}}
 </div>
 </article>
+{{end}}
+
+{{define "turnout"}}
+{{- if or .TagAlong .Interested}}
+<div class="turnout">
+{{- with .Initials}}
+<p class="initials" aria-label="Some of who's coming">{{range .}}<span class="initial">{{.}}</span>{{end}}</p>
+{{- end}}
+<p class="counts">{{.Counts}}</p>
+</div>
+{{- end}}
 {{end}}
 
 {{define "facts"}}

@@ -53,6 +53,10 @@ type card struct {
 	HostNames string
 	// CanEdit shows a signed-in host an Edit link.
 	CanEdit bool
+	// Turnout is who is coming, as initials and counts.
+	Turnout Turnout
+	// Open shows a Tag along button.
+	Open bool
 }
 
 func (a *App) card(e Public) card {

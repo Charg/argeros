@@ -117,6 +117,14 @@ Website for argeros.net
   Hosts manage events at `/events/admin`. Uploaded images only ever reach disk through
   `saveImage` (decoded and re-encoded, so no EXIF/GPS survives), under random names in
   `<data>/events/images/`.
+- Friends ask to come to an event (`events.Request`, `internal/events/requests.go`) without accounts:
+  they confirm by an emailed link (`/events/c/{token}`) and manage their request by a secret link
+  (`/events/r/{token}`). A request holds a name and an email: public pages only ever get a
+  `Turnout` (initials of public, coming requests, and counts), never a `Request`. Friends' POSTs go
+  through the app's `csrf` handler. A link token is 32 random bytes and only its SHA-256 is stored;
+  every email to a friend mints a fresh manage token (`Repo.ManageToken`), and old ones keep working.
+- Emails from the events app are built as an `email` (`internal/events/mails.go`): plain text and
+  HTML from the same fields. One to a friend carries their manage link and a `Why` line.
 - Apps send email through `deps.Mailer` (`internal/mail`), never SMTP directly. `SMTP_HOST` (with
   `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM`) selects SMTP, always over TLS
   (465 implicit, otherwise STARTTLS); without it mail goes to the log, so `just serve` needs no
