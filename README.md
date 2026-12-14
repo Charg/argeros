@@ -11,6 +11,7 @@ The toolchain is a nix flake. [direnv](https://direnv.net/) loads it through `.e
 just                # list recipes
 just lint           # run every linter (what CI runs)
 just install-hooks  # install the prek git hooks
+just serve          # run the site on http://localhost:8080
 just scene          # redraw the home page scene into assets/scene/
 ```
 

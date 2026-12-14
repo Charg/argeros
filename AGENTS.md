@@ -80,6 +80,14 @@ Website for argeros.net
   which places them. The page layers the sprites over the room and bobs them with CSS. Never edit
   these files by hand: change the drawing code and rerun `just scene`; `go test ./...` fails while
   they are stale.
+- `cmd/site` is the server (`just serve` runs it locally): the embedded home page (`static.go`
+  embeds `index.html` and `assets/`) at `/`, and the apps. An app is a package with a type
+  implementing `site.App` (`internal/site`): a name, a path prefix of its own (`/events/`), and
+  `Register`, which adds its routes, with full paths, to a mux given `site.Deps`. Mount it with one
+  line in `apps()` in `cmd/site/main.go`. Shared dependencies go in `site.Deps`, nowhere else.
+  The client IP for an app is `site.ClientIP(r)` (X-Forwarded-For, trusted only from
+  `-trusted-proxies`). The security headers allow same-origin scripts, styles and images only: no
+  inline scripts or styles.
 - The art is pixel art on a 200x112 canvas, drawn from shapes (`cmd/scene/canvas.go`) with
   automatic outlines and light from the window (up and to the right). Check a change with
   `just scene -preview .scratch/scene.png -frame N`.
