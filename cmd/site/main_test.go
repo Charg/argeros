@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"argeros.net/internal/mail"
 	"argeros.net/internal/store"
 )
 
@@ -49,12 +50,31 @@ func TestNewHandler(t *testing.T) {
 	if c.baseURL.String() != "https://argeros.net" {
 		t.Errorf("base URL %s", c.baseURL)
 	}
-	_, st, err := newHandler(context.Background(), c, slog.New(slog.DiscardHandler))
+	_, st, err := newHandler(context.Background(), c, nil, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = st.Close() }()
 	if _, err := os.Stat(filepath.Join(data, store.FileName)); err != nil {
 		t.Errorf("no database in -data: %v", err)
+	}
+}
+
+func TestNewMailerLogsWithoutSMTPHost(t *testing.T) {
+	m, err := newMailer(func(string) string { return "" }, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := m.(*mail.Log); !ok {
+		t.Errorf("got %T, want *mail.Log", m)
+	}
+	m, err = newMailer(func(k string) string {
+		return map[string]string{"SMTP_HOST": "smtp.protonmail.ch", "MAIL_FROM": "events@argeros.net"}[k]
+	}, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := m.(*mail.SMTP); !ok {
+		t.Errorf("got %T, want *mail.SMTP", m)
 	}
 }

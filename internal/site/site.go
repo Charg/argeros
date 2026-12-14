@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"argeros.net/internal/mail"
 	"argeros.net/internal/store"
 )
 
@@ -27,6 +28,8 @@ import (
 type Deps struct {
 	// Store is the site's database. An app's tables are its own, prefixed with its name.
 	Store *store.Store
+	// Mailer sends email: SMTP in production, the log locally.
+	Mailer mail.Mailer
 	// Logger is the server's logger, with an "app" attribute naming the app.
 	Logger *slog.Logger
 	// BaseURL is the site's public URL (scheme and host, no trailing slash), for links that leave

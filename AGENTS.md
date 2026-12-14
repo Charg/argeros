@@ -90,6 +90,10 @@ Website for argeros.net
   history (version = index + 1), applied at startup under the app's name. Never edit or reorder a
   released migration; append a new one. Prefix the app's tables with its name (`events_...`). The
   store holds one connection: inside a transaction use the `*sql.Tx`, never the store.
+- Apps send email through `deps.Mailer` (`internal/mail`), never SMTP directly. `SMTP_HOST` (with
+  `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM`) selects SMTP, always over TLS
+  (465 implicit, otherwise STARTTLS); without it mail goes to the log, so `just serve` needs no
+  credentials.
   The client IP for an app is `site.ClientIP(r)` (X-Forwarded-For, trusted only from
   `-trusted-proxies`). The security headers allow same-origin scripts, styles and images only: no
   inline scripts or styles.

@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"argeros.net"
+	"argeros.net/internal/mail"
 	"argeros.net/internal/site"
 	"argeros.net/internal/store"
 )
@@ -89,7 +90,7 @@ func apps() []site.App {
 
 // newHandler opens the store in c.dataDir, creating it if needed, and builds the site's handler
 // on it. The caller closes the store.
-func newHandler(ctx context.Context, c config, logger *slog.Logger) (http.Handler, *store.Store, error) {
+func newHandler(ctx context.Context, c config, mailer mail.Mailer, logger *slog.Logger) (http.Handler, *store.Store, error) {
 	st, err := store.Open(ctx, c.dataDir)
 	if err != nil {
 		return nil, nil, err
@@ -99,6 +100,7 @@ func newHandler(ctx context.Context, c config, logger *slog.Logger) (http.Handle
 		Apps:   apps(),
 		Deps: site.Deps{
 			Store:   st,
+			Mailer:  mailer,
 			Logger:  logger,
 			BaseURL: c.baseURL,
 		},
@@ -111,8 +113,27 @@ func newHandler(ctx context.Context, c config, logger *slog.Logger) (http.Handle
 	return h, st, nil
 }
 
+// newMailer is the mailer the environment configures: SMTP with SMTP_HOST set, the log without.
+func newMailer(getenv func(string) string, logger *slog.Logger) (mail.Mailer, error) {
+	m, err := mail.FromEnv(getenv, logger)
+	if err != nil {
+		return nil, err
+	}
+	switch m := m.(type) {
+	case *mail.SMTP:
+		logger.Info("mail over SMTP", "host", m.Host, "port", m.Port, "from", m.From.String())
+	default:
+		logger.Info("mail goes to the log: SMTP_HOST is unset")
+	}
+	return m, nil
+}
+
 func run(ctx context.Context, c config, logger *slog.Logger) (err error) {
-	handler, st, err := newHandler(ctx, c, logger)
+	mailer, err := newMailer(os.Getenv, logger)
+	if err != nil {
+		return err
+	}
+	handler, st, err := newHandler(ctx, c, mailer, logger)
 	if err != nil {
 		return err
 	}
