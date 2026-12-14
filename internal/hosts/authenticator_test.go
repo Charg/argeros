@@ -15,10 +15,12 @@ import (
 )
 
 // authenticator is a software passkey: one ES256 credential, made with create and used with get.
-// origin is what its browser claims the page's origin is.
+// origin is what its browser claims the page's origin is. A synced one, like most phone passkeys,
+// keeps its sign count at 0.
 type authenticator struct {
 	t          *testing.T
 	origin     string
+	synced     bool
 	key        *ecdsa.PrivateKey
 	credID     []byte
 	userHandle []byte
@@ -103,7 +105,9 @@ func (a *authenticator) create(options protocol.CredentialCreation) []byte {
 func (a *authenticator) get(options protocol.CredentialAssertion) []byte {
 	a.t.Helper()
 	o := options.Response
-	a.count++
+	if !a.synced {
+		a.count++
+	}
 	authData := a.authData(o.RelyingPartyID, flagUP|flagUV)
 	clientData := a.clientData("webauthn.get", o.Challenge)
 	clientHash := sha256.Sum256(clientData)

@@ -57,7 +57,7 @@ func newTestSite(t *testing.T) *testSite {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	base, _ := url.Parse(origin)
-	h, err := New(base)
+	h, err := New(st, base)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,15 +235,51 @@ func TestLoginRefuses(t *testing.T) {
 	})
 
 	t.Run("replayed answer", func(t *testing.T) {
+		// Synced, so the sign count can't catch the replay: the ceremony must be single-use.
+		synced := newAuthenticator(t, origin)
+		synced.synced = true
+		ts.addHost("Synced", "synced@example.com", synced)
+		a := synced
 		b := ts.browser()
 		var options protocol.CredentialAssertion
 		b.do(http.MethodPost, "/hosts/login/begin", nil).decode(t, &options)
 		answer := a.get(options)
+		// An eavesdropper keeps the ceremony cookie and the answer, and replays both.
+		hostsURL := &url.URL{Scheme: "https", Host: "argeros.net", Path: "/hosts/login/finish"}
+		ceremonyCookies := b.jar.Cookies(hostsURL)
+		if len(ceremonyCookies) == 0 {
+			t.Fatal("no ceremony cookie")
+		}
 		if res := b.do(http.MethodPost, "/hosts/login/finish", answer); res.StatusCode != http.StatusOK {
 			t.Fatalf("first finish: %s %s", res.Status, res.body)
 		}
-		if res := b.do(http.MethodPost, "/hosts/login/finish", answer); res.StatusCode != http.StatusUnauthorized {
-			t.Errorf("second finish: %s", res.Status)
+		replay := ts.browser()
+		replay.jar.SetCookies(hostsURL, ceremonyCookies)
+		if res := replay.do(http.MethodPost, "/hosts/login/finish", answer); res.StatusCode != http.StatusUnauthorized {
+			t.Errorf("replayed finish: %s", res.Status)
+		}
+		if res := replay.do(http.MethodGet, "/guarded/secret", nil); res.StatusCode != http.StatusSeeOther {
+			t.Errorf("signed in by a replay: %s", res.Status)
+		}
+	})
+
+	t.Run("sign count going backwards", func(t *testing.T) {
+		clone := newAuthenticator(t, origin)
+		ts.addHost("Clone", "clone@example.com", clone)
+		if res := ts.browser().signIn(clone, ""); res.StatusCode != http.StatusOK {
+			t.Fatalf("first sign-in: %s", res.Status)
+		}
+		clone.count = 0 // a copy of the key that hasn't seen the first sign-in
+		b := ts.browser()
+		if res := b.signIn(clone, ""); res.StatusCode != http.StatusUnauthorized {
+			t.Errorf("cloned sign-in: %s", res.Status)
+		}
+		if res := b.do(http.MethodGet, "/guarded/secret", nil); res.StatusCode != http.StatusSeeOther {
+			t.Errorf("signed in by a clone: %s", res.Status)
+		}
+		var count int
+		if err := ts.hosts.db.QueryRow(`SELECT sign_count FROM hosts_credentials WHERE id = ?`, clone.credID).Scan(&count); err != nil || count != 1 {
+			t.Errorf("sign count %d, %v; want 1", count, err)
 		}
 	})
 

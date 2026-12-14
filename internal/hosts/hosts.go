@@ -55,9 +55,13 @@ type Hosts struct {
 
 var _ site.Hosts = (*Hosts)(nil)
 
-// New makes the hosts app for the site at baseURL, the relying party for passkeys: its host name
-// is the passkeys' RP ID (argeros.net), and only pages from its origin may use them.
-func New(baseURL *url.URL) (*Hosts, error) {
+// New makes the hosts app, keeping its tables in db, for the site at baseURL, the relying party for
+// passkeys: its host name is the passkeys' RP ID (argeros.net), and only pages from its origin may
+// use them.
+func New(db *store.Store, baseURL *url.URL) (*Hosts, error) {
+	if db == nil {
+		return nil, errors.New("hosts: no store")
+	}
 	if baseURL == nil || baseURL.Hostname() == "" {
 		return nil, errors.New("hosts: no base URL")
 	}
@@ -76,6 +80,7 @@ func New(baseURL *url.URL) (*Hosts, error) {
 	return &Hosts{
 		webauthn: wa,
 		csrf:     csrf,
+		db:       db,
 		logger:   slog.New(slog.DiscardHandler),
 		now:      time.Now,
 	}, nil
@@ -92,7 +97,6 @@ func (*Hosts) Migrations() []string { return Migrations }
 
 // Register implements site.App.
 func (h *Hosts) Register(mux *http.ServeMux, deps site.Deps) {
-	h.db = deps.Store
 	if deps.Logger != nil {
 		h.logger = deps.Logger
 	}
@@ -142,7 +146,7 @@ func (h *Hosts) Current(r *http.Request) (site.Host, bool) {
 		return host, true
 	}
 	c, err := r.Cookie(sessionCookie)
-	if err != nil || h.db == nil {
+	if err != nil {
 		return site.Host{}, false
 	}
 	host, ok, err := h.sessionHost(r.Context(), c.Value)

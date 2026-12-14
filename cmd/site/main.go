@@ -151,12 +151,13 @@ func apps(h *hosts.Hosts) []site.App {
 // newHandler opens the store in c.dataDir, creating it if needed, and builds the site's handler
 // on it. The caller closes the store.
 func newHandler(ctx context.Context, c config, mailer mail.Mailer, logger *slog.Logger) (http.Handler, *store.Store, error) {
-	hs, err := hosts.New(c.baseURL)
+	st, err := store.Open(ctx, c.dataDir)
 	if err != nil {
 		return nil, nil, err
 	}
-	st, err := store.Open(ctx, c.dataDir)
+	hs, err := hosts.New(st, c.baseURL)
 	if err != nil {
+		_ = st.Close()
 		return nil, nil, err
 	}
 	h, err := site.New(ctx, site.Config{

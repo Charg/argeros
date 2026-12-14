@@ -31,7 +31,7 @@ CREATE TABLE hosts_credentials (
 	id           BLOB    PRIMARY KEY,
 	host_id      INTEGER NOT NULL REFERENCES hosts_hosts (id) ON DELETE CASCADE,
 	credential   TEXT    NOT NULL,
-	sign_count   INTEGER NOT NULL,
+	sign_count   INTEGER NOT NULL, -- a copy of credential's, to read without decoding it
 	created_at   INTEGER NOT NULL,
 	last_used_at INTEGER
 );
@@ -56,7 +56,8 @@ CREATE TABLE hosts_ceremonies (
 	enrolment  BLOB,
 	data       TEXT    NOT NULL,
 	expires_at INTEGER NOT NULL
-)`,
+);
+CREATE INDEX hosts_ceremonies_expires ON hosts_ceremonies (expires_at)`,
 }
 
 // secret is a new random token and the hash the store keeps of it.
@@ -98,7 +99,8 @@ RETURNING id, email`, name, email, handle, now.Unix()).Scan(&host.ID, &host.Emai
 	return host, nil
 }
 
-// loadUser is the host with id, with their credentials.
+// loadUser is the host matching the WHERE clause where (with one placeholder, for arg), with
+// their credentials.
 func (h *Hosts) loadUser(ctx context.Context, where string, arg any) (*user, error) {
 	u := &user{}
 	err := h.db.QueryRowContext(ctx, `SELECT id, name, email, webauthn_id FROM hosts_hosts WHERE `+where, arg).
