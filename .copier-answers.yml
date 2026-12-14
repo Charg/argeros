@@ -1,0 +1,10 @@
+# Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
+_commit: 4b2ea0d
+_src_path: gh:Charg/template
+description: Website for argeros.net
+flavours:
+- go
+- container-images
+github: true
+nixpkgs_channel: nixos-26.05
+project_name: argeros.net
