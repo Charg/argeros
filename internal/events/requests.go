@@ -56,6 +56,10 @@ type Request struct {
 	Status RequestStatus
 	// CreatedAt and UpdatedAt are in UTC.
 	CreatedAt, UpdatedAt time.Time
+	// DecidedBy is the host who last approved or declined it, 0 for none (or a trusted friend's
+	// automatic approval); DecidedAt is when, zero for never.
+	DecidedBy int64
+	DecidedAt time.Time
 }
 
 // Live reports whether the request is confirmed and not withdrawn.
@@ -96,17 +100,23 @@ type querier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-const requestColumns = `id, event_id, name, email, level, public, status, created_at, updated_at`
+const requestColumns = `id, event_id, name, email, level, public, status, created_at, updated_at, decided_by, decided_at`
 
 func scanRequest(row scanner, extra ...any) (Request, error) {
 	var q Request
 	var created, updated int64
-	dest := append([]any{&q.ID, &q.EventID, &q.Name, &q.Email, &q.Level, &q.Public, &q.Status, &created, &updated}, extra...)
+	var decidedBy, decidedAt sql.NullInt64
+	dest := append([]any{&q.ID, &q.EventID, &q.Name, &q.Email, &q.Level, &q.Public, &q.Status, &created, &updated,
+		&decidedBy, &decidedAt}, extra...)
 	if err := row.Scan(dest...); err != nil {
 		return Request{}, err
 	}
 	q.CreatedAt = time.Unix(created, 0).UTC()
 	q.UpdatedAt = time.Unix(updated, 0).UTC()
+	q.DecidedBy = decidedBy.Int64
+	if decidedAt.Valid {
+		q.DecidedAt = time.Unix(decidedAt.Int64, 0).UTC()
+	}
 	return q, nil
 }
 
@@ -245,9 +255,11 @@ func (r *Repo) Confirm(ctx context.Context, token string, now time.Time) (Change
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE events_requests
-SET status = ?, confirm_hash = NULL, confirm_expires_at = NULL, confirmed_at = ?, updated_at = ? WHERE id = ?`,
-		c.After.Status, now.Unix(), now.Unix(), q.ID); err != nil {
+SET confirm_hash = NULL, confirm_expires_at = NULL, confirmed_at = ? WHERE id = ?`, now.Unix(), q.ID); err != nil {
 		return Change{}, fmt.Errorf("events: confirm %d: %w", q.ID, err)
+	}
+	if c.After, err = save(ctx, tx, c.Before, c.After, 0, now); err != nil {
+		return Change{}, err
 	}
 	if c.Manage, err = mintManage(ctx, tx, q.ID, now); err != nil {
 		return Change{}, err
@@ -255,12 +267,66 @@ SET status = ?, confirm_hash = NULL, confirm_expires_at = NULL, confirmed_at = ?
 	return c, tx.Commit()
 }
 
-// settle is the status q gets once its friend has confirmed it (or changed its level).
-func (r *Repo) settle(_ context.Context, _ *sql.Tx, q Request, _ time.Time) (RequestStatus, error) {
+// settle is the status q gets once its friend has confirmed it (or changed its level): an
+// interested request counts; a tag-along waits for a host, unless its email is trusted and the
+// event has room.
+func (r *Repo) settle(ctx context.Context, tx *sql.Tx, q Request, _ time.Time) (RequestStatus, error) {
 	if q.Level == Interested {
 		return Approved, nil
 	}
-	return Pending, nil
+	var trusted bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM events_trusted WHERE email = ?)`, q.Email).Scan(&trusted); err != nil {
+		return "", fmt.Errorf("events: trusted %d: %w", q.ID, err)
+	}
+	if !trusted {
+		return Pending, nil
+	}
+	room, err := hasRoom(ctx, tx, q)
+	if err != nil || !room {
+		return Pending, err
+	}
+	return Approved, nil
+}
+
+// hasRoom reports whether q's event has a place for one more approved tag-along, besides q.
+func hasRoom(ctx context.Context, db querier, q Request) (bool, error) {
+	var capacity sql.NullInt64
+	var taken int
+	err := db.QueryRowContext(ctx, `SELECT e.capacity, (SELECT count(*) FROM events_requests
+	WHERE event_id = e.id AND id != ? AND level = 'tag_along' AND status = 'approved')
+FROM events_events e WHERE e.id = ?`, q.ID, q.EventID).Scan(&capacity, &taken)
+	if err != nil {
+		return false, fmt.Errorf("events: room at %d: %w", q.EventID, err)
+	}
+	return !capacity.Valid || int64(taken) < capacity.Int64, nil
+}
+
+// save writes after's level, visibility and status over before's. A new status records who
+// decided it: by (a host's ID) or 0, at now when it approves or declines a tag-along.
+func save(ctx context.Context, tx *sql.Tx, before, after Request, by int64, now time.Time) (Request, error) {
+	if after.Status != before.Status {
+		after.DecidedBy, after.DecidedAt = 0, time.Time{}
+		if after.Level == TagAlong && (after.Status == Approved || after.Status == Declined) {
+			after.DecidedBy, after.DecidedAt = by, time.Unix(now.Unix(), 0).UTC()
+		}
+	}
+	if after == before {
+		return after, nil
+	}
+	after.UpdatedAt = time.Unix(now.Unix(), 0).UTC()
+	var decidedBy, decidedAt sql.NullInt64
+	if after.DecidedBy != 0 {
+		decidedBy = sql.NullInt64{Int64: after.DecidedBy, Valid: true}
+	}
+	if !after.DecidedAt.IsZero() {
+		decidedAt = sql.NullInt64{Int64: after.DecidedAt.Unix(), Valid: true}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE events_requests
+SET level = ?, public = ?, status = ?, decided_by = ?, decided_at = ?, updated_at = ? WHERE id = ?`,
+		after.Level, after.Public, after.Status, decidedBy, decidedAt, now.Unix(), after.ID); err != nil {
+		return Request{}, fmt.Errorf("events: change request %d: %w", after.ID, err)
+	}
+	return after, nil
 }
 
 // ByManageToken is the request a manage token is for.
@@ -313,33 +379,15 @@ func (r *Repo) Manage(ctx context.Context, id int64, action string, now time.Tim
 	default:
 		return Change{}, ErrBadAction
 	}
-	if c.After == c.Before {
-		return c, nil
-	}
-	c.After.UpdatedAt = time.Unix(now.Unix(), 0).UTC()
-	if _, err := tx.ExecContext(ctx, `UPDATE events_requests SET level = ?, public = ?, status = ?, updated_at = ? WHERE id = ?`,
-		c.After.Level, c.After.Public, c.After.Status, now.Unix(), id); err != nil {
-		return Change{}, fmt.Errorf("events: change request %d: %w", id, err)
+	if c.After, err = save(ctx, tx, c.Before, c.After, 0, now); err != nil {
+		return Change{}, err
 	}
 	return c, tx.Commit()
 }
 
 // Requests is everyone who asked to come to event id, in every state, first asked first.
 func (r *Repo) Requests(ctx context.Context, eventID int64) ([]Request, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT `+requestColumns+` FROM events_requests WHERE event_id = ? ORDER BY created_at, id`, eventID)
-	if err != nil {
-		return nil, fmt.Errorf("events: requests: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	var list []Request
-	for rows.Next() {
-		q, err := scanRequest(rows)
-		if err != nil {
-			return nil, fmt.Errorf("events: requests: %w", err)
-		}
-		list = append(list, q)
-	}
-	return list, rows.Err()
+	return r.requests(ctx, `WHERE q.event_id = ? ORDER BY q.created_at, q.id`, eventID)
 }
 
 // Turnout is who is coming to an event, as anyone may see it: no names, only the initials of the

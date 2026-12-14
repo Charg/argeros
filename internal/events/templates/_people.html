@@ -1,0 +1,25 @@
+{{define "person"}}
+<li>
+<strong>{{.Name}}</strong> <span class="when">{{.Email}}</span>{{if .Trusted}} <span class="tag ok">Trusted</span>{{end}}
+{{- with .Event}}
+<br><a href="/events/admin/{{.ID}}#people">{{.Title}}</a> · <span class="when">{{.When}}</span>
+{{- end}}
+<br><span class="when">{{.Words}}{{if .Public}} · shows their initial{{end}}</span>
+{{- if and .CanAct .Live}}
+<form class="actions compact" method="post" action="/events/admin/requests/{{.ID}}/decide">
+<input type="hidden" name="back" value="{{.Back}}">
+{{- if and .Decidable (ne .Status "approved")}}
+<button type="submit" name="action" value="approve">Approve<span class="sr-only"> {{.Name}}</span></button>
+{{- if not .Trusted}}
+<button class="quiet" type="submit" name="action" value="trust">Approve &amp; trust<span class="sr-only"> {{.Name}}</span></button>
+{{- end}}
+{{- else if not .Trusted}}
+<button class="quiet" type="submit" name="action" value="trust">Trust<span class="sr-only"> {{.Name}}</span></button>
+{{- end}}
+{{- if and .Decidable (ne .Status "declined")}}
+<button class="quiet" type="submit" name="action" value="decline">Decline<span class="sr-only"> {{.Name}}</span></button>
+{{- end}}
+</form>
+{{- end}}
+</li>
+{{end}}

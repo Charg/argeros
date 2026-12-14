@@ -183,6 +183,9 @@ h3 { font-size: 1.15rem; margin: 0 0 0.25rem; }
 .ask[open] summary { margin-bottom: 1rem; }
 .hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 .state { font-weight: 700; font-size: 1.1rem; }
+.actions.compact { margin: 0.4rem 0 0; gap: 0.5rem; }
+.actions.compact button { padding: 0.3rem 0.8rem; font-size: 0.9rem; }
+.tag.ok { background: var(--accent); }
 
 @media (prefers-reduced-motion: no-preference) {
   .card, .button, button { transition: transform 0.15s, box-shadow 0.15s; }

@@ -42,6 +42,8 @@ type formPage struct {
 	Errors    Invalid
 	// Preview is the event's public card, as it would look saved.
 	Preview *card
+	// People are everyone who asked to come, in every state.
+	People []person
 }
 
 func (p formPage) Action() string {
@@ -161,6 +163,16 @@ func (a *App) renderForm(w http.ResponseWriter, r *http.Request, status int, p f
 	title := "New event"
 	if p.ID != 0 {
 		title = "Edit " + p.Form.Title
+		list, err := a.repo.Requests(r.Context(), p.ID)
+		if err != nil {
+			a.fail(w, r, "listing requests", err)
+			return
+		}
+		host, _ := a.deps.Hosts.Current(r)
+		if p.People, err = a.people(r.Context(), list, host, "", false); err != nil {
+			a.fail(w, r, "listing requests", err)
+			return
+		}
 	}
 	p.Meta = a.meta(r, title, "")
 	a.render(w, r, status, "form", p)

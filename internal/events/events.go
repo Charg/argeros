@@ -74,4 +74,9 @@ func (a *App) Register(mux *http.ServeMux, deps site.Deps) {
 	host("POST /events/admin/{id}", a.saveEvent)
 	host("GET /events/admin/{id}/cancel", a.confirmCancel)
 	host("POST /events/admin/{id}/cancel", a.cancel)
+	host("GET /events/admin/requests", a.inbox)
+	host("POST /events/admin/requests/{rid}/decide", a.decide)
+	host("GET /events/admin/trusted", a.trusted)
+	host("POST /events/admin/trusted", a.addTrusted)
+	host("POST /events/admin/trusted/remove", a.removeTrusted)
 }

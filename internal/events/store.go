@@ -68,6 +68,16 @@ CREATE TABLE events_attempts (
 	at  INTEGER NOT NULL
 );
 CREATE INDEX events_attempts_key ON events_attempts (key, at)`,
+	// 3: hosts' decisions on requests (decided_by is NULL for a trusted friend's automatic
+	// approval), and the trusted friends, whose tag-alongs need no host.
+	`ALTER TABLE events_requests ADD COLUMN decided_by INTEGER REFERENCES hosts_hosts (id);
+ALTER TABLE events_requests ADD COLUMN decided_at INTEGER;
+CREATE TABLE events_trusted (
+	email    TEXT    PRIMARY KEY,
+	name     TEXT    NOT NULL,
+	added_by INTEGER REFERENCES hosts_hosts (id),
+	added_at INTEGER NOT NULL
+)`,
 }
 
 // Status is whether an event is still on.

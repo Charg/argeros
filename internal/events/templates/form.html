@@ -92,6 +92,19 @@
 </section>
 {{- end}}
 
+{{- if .ID}}
+<section aria-labelledby="people">
+<h2 id="people">Who asked</h2>
+{{- if .People}}
+<ul class="rows">
+{{- range .People}}{{template "person" .}}{{end}}
+</ul>
+{{- else}}
+<p class="empty">No one yet.</p>
+{{- end}}
+</section>
+{{- end}}
+
 {{- if and .ID (not .Cancelled)}}
 <p><a href="/events/admin/{{.ID}}/cancel">Cancel this event</a></p>
 {{- end}}

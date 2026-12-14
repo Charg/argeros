@@ -246,14 +246,11 @@ func (a *App) confirm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.logger.InfoContext(r.Context(), "friend confirmed", "event", c.After.EventID, "request", c.After.ID, "status", c.After.Status)
-	if err := a.changed(r, c); err != nil {
+	if err := a.changed(r.Context(), c, site.Host{}); err != nil {
 		a.logger.ErrorContext(r.Context(), "sending notices", "err", err)
 	}
 	http.Redirect(w, r, "/events/r/"+c.Manage, http.StatusSeeOther)
 }
-
-// changed sends what a change to a request calls for.
-func (a *App) changed(_ *http.Request, _ Change) error { return nil }
 
 type managePage struct {
 	Meta    meta
@@ -343,7 +340,7 @@ func (a *App) change(w http.ResponseWriter, r *http.Request) {
 	}
 	a.logger.InfoContext(r.Context(), "friend changed their request", "event", q.EventID, "request", q.ID,
 		"level", c.After.Level, "status", c.After.Status, "public", c.After.Public)
-	if err := a.changed(r, c); err != nil {
+	if err := a.changed(r.Context(), c, site.Host{}); err != nil {
 		a.logger.ErrorContext(r.Context(), "sending notices", "err", err)
 	}
 	http.Redirect(w, r, "/events/r/"+token, http.StatusSeeOther)

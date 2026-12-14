@@ -123,6 +123,10 @@ Website for argeros.net
   `Turnout` (initials of public, coming requests, and counts), never a `Request`. Friends' POSTs go
   through the app's `csrf` handler. A link token is 32 random bytes and only its SHA-256 is stored;
   every email to a friend mints a fresh manage token (`Repo.ManageToken`), and old ones keep working.
+- A request changes only through `Repo` (`Confirm`, `Manage` for the friend, `Decide` for one of
+  the event's hosts), which returns a `Change`; the handler then calls `a.changed`, the one place
+  that decides which emails a change sends (host notices, the friend's approval). Declining sends
+  nothing, and a friend's manage page reads a declined tag-along as pending.
 - Emails from the events app are built as an `email` (`internal/events/mails.go`): plain text and
   HTML from the same fields. One to a friend carries their manage link and a `Why` line.
 - Apps send email through `deps.Mailer` (`internal/mail`), never SMTP directly. `SMTP_HOST` (with
