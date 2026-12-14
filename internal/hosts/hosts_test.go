@@ -200,7 +200,7 @@ func TestLoginWithPasskey(t *testing.T) {
 	if err := ts.hosts.db.QueryRow(`SELECT sign_count FROM hosts_credentials`).Scan(&count); err != nil || count != 2 {
 		t.Errorf("sign count %d, %v; want 2", count, err)
 	}
-	if done.Redirect != "/" {
+	if done.Redirect != defaultNext {
 		t.Errorf("redirect without next: %q", done.Redirect)
 	}
 	if res := b.do(http.MethodGet, "/hosts/login?next=/guarded/secret", nil); res.StatusCode != http.StatusSeeOther ||
@@ -342,10 +342,10 @@ func TestNextStaysOnTheSite(t *testing.T) {
 	}
 	var done struct{ Redirect string }
 	b.signIn(a, "https://evil.example").decode(t, &done)
-	if done.Redirect != "/" {
-		t.Errorf("redirect %q, want /", done.Redirect)
+	if done.Redirect != defaultNext {
+		t.Errorf("redirect %q, want %s", done.Redirect, defaultNext)
 	}
-	if res := b.do(http.MethodGet, "/hosts/login?next=https://evil.example", nil); res.Header.Get("Location") != "/" {
+	if res := b.do(http.MethodGet, "/hosts/login?next=https://evil.example", nil); res.Header.Get("Location") != defaultNext {
 		t.Errorf("signed-in login page sends to %q", res.Header.Get("Location"))
 	}
 }

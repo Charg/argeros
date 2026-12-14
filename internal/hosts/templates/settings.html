@@ -1,0 +1,21 @@
+{{define "content"}}
+<h1>Your passkeys</h1>
+<p>Signed in as {{.Host.Name}} ({{.Host.Email}}).</p>
+<table>
+<thead><tr><th>Added</th><th>Last used</th><th></th></tr></thead>
+<tbody>
+{{- $only := eq (len .Passkeys) 1}}
+{{- range .Passkeys}}
+<tr>
+<td>{{.Added}}</td>
+<td>{{.LastUsed}}</td>
+<td>{{if not $only}}<form class="inline" method="post" action="/hosts/settings/passkeys/{{.ID}}/remove"><button class="quiet" type="submit">Remove</button></form>{{end}}</td>
+</tr>
+{{- end}}
+</tbody>
+</table>
+<p>Add a passkey on another phone or computer, so losing one doesn't lock you out.</p>
+<button type="button" data-passkey="create" data-begin="/hosts/settings/passkeys/begin" data-finish="/hosts/settings/passkeys/finish">Add a passkey</button>
+<p class="status" data-status role="status" aria-live="polite"></p>
+<form method="post" action="/hosts/logout"><button class="quiet" type="submit">Sign out</button></form>
+{{end}}

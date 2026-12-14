@@ -85,7 +85,7 @@ func (u *user) WebAuthnDisplayName() string                { return u.Name }
 func (u *user) WebAuthnCredentials() []webauthn.Credential { return u.credentials }
 
 // CreateHost adds a host, or renames the one with that email.
-func CreateHost(ctx context.Context, db *sql.DB, name, email string, now time.Time) (site.Host, error) {
+func CreateHost(ctx context.Context, db querier, name, email string, now time.Time) (site.Host, error) {
 	handle := make([]byte, 32)
 	_, _ = rand.Read(handle)
 	host := site.Host{Name: name}
@@ -133,8 +133,14 @@ func (h *Hosts) userByHandle(ctx context.Context, handle []byte) (*user, error) 
 	return h.loadUser(ctx, "webauthn_id = ?", handle)
 }
 
+// execer is the store or a transaction in it.
 type execer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+type querier interface {
+	execer
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
 // addCredential stores a newly registered passkey of a host.

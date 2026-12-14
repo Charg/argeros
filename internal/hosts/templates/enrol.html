@@ -1,0 +1,6 @@
+{{define "content"}}
+<h1>Welcome, {{.Name}}</h1>
+<p>Create a passkey to sign in to argeros.net as a host. Your phone or computer keeps it, behind your face, fingerprint or PIN.</p>
+<button type="button" data-passkey="create" data-begin="{{.Begin}}" data-finish="{{.Finish}}">Create a passkey</button>
+<p class="status" data-status role="status" aria-live="polite"></p>
+{{end}}

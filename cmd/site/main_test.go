@@ -4,8 +4,11 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"argeros.net/internal/hosts"
@@ -61,6 +64,47 @@ func TestNewHandler(t *testing.T) {
 	}
 	if v, err := st.Version(context.Background(), "hosts"); err != nil || v != len(hosts.Migrations) {
 		t.Errorf("hosts at version %d (%v), want %d", v, err, len(hosts.Migrations))
+	}
+}
+
+func TestEnrollHost(t *testing.T) {
+	ctx := context.Background()
+	data := t.TempDir()
+	var out, errOut strings.Builder
+	args := []string{"-data", data, "-base-url", "https://argeros.net", "-name", "Grace", "-email", "grace@example.com"}
+	if err := enrollHost(ctx, args, &out, &errOut); err != nil {
+		t.Fatalf("%v\n%s", err, errOut.String())
+	}
+	link := strings.TrimSpace(out.String())
+	token, ok := strings.CutPrefix(link, "https://argeros.net/hosts/enroll/")
+	if !ok || token == "" || strings.Contains(token, "/") {
+		t.Fatalf("printed %q, want one enrolment link", out.String())
+	}
+
+	// The server then serves the link.
+	c, err := parseFlags([]string{"-base-url", "https://argeros.net", "-data", data}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, st, err := newHandler(ctx, c, nil, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, link, nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Welcome, Grace") {
+		t.Errorf("GET %s: %d\n%s", link, rec.Code, rec.Body.String())
+	}
+
+	for _, bad := range [][]string{
+		{"-data", data, "-name", "Grace"},
+		{"-data", data, "-email", "grace@example.com"},
+		{"-data", data, "-base-url", "argeros.net", "-name", "Grace", "-email", "grace@example.com"},
+	} {
+		if err := enrollHost(ctx, bad, io.Discard, io.Discard); err == nil {
+			t.Errorf("enroll-host %q accepted", bad)
+		}
 	}
 }
 

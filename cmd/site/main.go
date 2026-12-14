@@ -2,6 +2,9 @@
 // behind Traefik, with /healthz on a separate address.
 //
 //	go run ./cmd/site -data .scratch/data
+//
+// `site enroll-host -name Grace -email grace@example.com` (with the server's -data and -base-url)
+// prints a one-time link that gives a host a passkey.
 package main
 
 import (
@@ -52,19 +55,73 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 		return c, fmt.Errorf("unexpected arguments: %v", fs.Args())
 	}
 
-	u, err := url.Parse(*baseURL)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || (u.Path != "" && u.Path != "/") {
-		return c, fmt.Errorf("-base-url %q: want an absolute http(s) URL with no path", *baseURL)
+	var err error
+	if c.baseURL, err = parseBaseURL(*baseURL); err != nil {
+		return c, err
 	}
-	u.Path = ""
-	c.baseURL = u
 	if c.trustedProxies, err = site.ParsePrefixes(*trusted); err != nil {
 		return c, fmt.Errorf("-trusted-proxies: %w", err)
 	}
 	return c, nil
 }
 
+func parseBaseURL(s string) (*url.URL, error) {
+	u, err := url.Parse(s)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || (u.Path != "" && u.Path != "/") {
+		return nil, fmt.Errorf("-base-url %q: want an absolute http(s) URL with no path", s)
+	}
+	u.Path = ""
+	return u, nil
+}
+
+// enrollHost is `site enroll-host`: it creates a host (or finds the one with that email) and prints
+// a one-time link that registers a passkey for them.
+func enrollHost(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("site enroll-host", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	dataDir := fs.String("data", "./data", "data directory (the database lives here)")
+	base := fs.String("base-url", "http://localhost:8080", "the site's public URL, for the link")
+	name := fs.String("name", "", "the host's name, as the site shows it")
+	email := fs.String("email", "", "the host's email address, which identifies them")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("unexpected arguments: %v", fs.Args())
+	}
+	baseURL, err := parseBaseURL(*base)
+	if err != nil {
+		return err
+	}
+	st, err := store.Open(ctx, *dataDir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = st.Close() }()
+	if err := st.Migrate(ctx, (*hosts.Hosts)(nil).Name(), hosts.Migrations); err != nil {
+		return err
+	}
+	token, err := hosts.Enroll(ctx, st.DB, *name, *email, time.Now())
+	if err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintf(stderr, "Send %s this link. It works once, for %d hours, and replaces any link they had:\n",
+		*name, int(hosts.EnrolmentLifetime.Hours()))
+	_, err = fmt.Fprintf(stdout, "%s/hosts/enroll/%s\n", baseURL, token)
+	return err
+}
+
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "enroll-host" {
+		if err := enrollHost(context.Background(), os.Args[2:], os.Stdout, os.Stderr); err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				return
+			}
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	c, err := parseFlags(os.Args[1:], os.Stderr)
 	if err != nil {
 		if errors.Is(err, flag.ErrHelp) {

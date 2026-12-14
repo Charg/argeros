@@ -35,7 +35,7 @@ const (
 	ceremonyCookie = "hosts_ceremony"
 
 	// defaultNext is where a host lands after signing in when no page asked for it.
-	defaultNext = "/"
+	defaultNext = "/hosts/settings"
 	// maxBody bounds a WebAuthn response.
 	maxBody = 64 << 10
 )
@@ -105,6 +105,16 @@ func (h *Hosts) Register(mux *http.ServeMux, deps site.Deps) {
 	post("/hosts/login/begin", h.loginBegin)
 	post("/hosts/login/finish", h.loginFinish)
 	post("/hosts/logout", h.logout)
+
+	mux.HandleFunc("GET /hosts/enroll/{token}", h.enrolPage)
+	post("/hosts/enroll/{token}/begin", h.enrolBegin)
+	post("/hosts/enroll/{token}/finish", h.enrolFinish)
+
+	host := func(pattern string, f http.HandlerFunc) { mux.Handle(pattern, h.RequireHost(f)) }
+	host("GET /hosts/settings", h.settingsPage)
+	host("POST /hosts/settings/passkeys/begin", h.addBegin)
+	host("POST /hosts/settings/passkeys/finish", h.addFinish)
+	host("POST /hosts/settings/passkeys/{id}/remove", h.remove)
 }
 
 type hostKey struct{}
