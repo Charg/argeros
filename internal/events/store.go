@@ -370,6 +370,13 @@ WHERE eh.event_id IN (?`+strings.Repeat(", ?", len(ids)-1)+`) ORDER BY h.id`, id
 	return rows.Err()
 }
 
+// ImageInUse reports whether any event shows the image name.
+func (r *Repo) ImageInUse(ctx context.Context, name string) (bool, error) {
+	var n int
+	err := r.db.QueryRowContext(ctx, `SELECT count(*) FROM events_events WHERE image = ?`, name).Scan(&n)
+	return n > 0, err
+}
+
 // Hosts is every host, to choose an event's hosts from.
 func (r *Repo) Hosts(ctx context.Context) ([]Host, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT id, name FROM hosts_hosts ORDER BY id`)

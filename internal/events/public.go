@@ -32,7 +32,13 @@ func (a *App) list(w http.ResponseWriter, r *http.Request) {
 	if len(upcoming) > 0 && upcoming[0].Image != "" {
 		m.Image = a.absolute(imagePath(upcoming[0].Image))
 	}
-	a.render(w, r, http.StatusOK, "list", listPage{Meta: m, Upcoming: a.cards(upcoming), Past: a.cards(past)})
+	p := listPage{Meta: m, Upcoming: a.cards(upcoming), Past: a.cards(past)}
+	for _, list := range [][]card{p.Upcoming, p.Past} {
+		for i := range list {
+			list[i].CanEdit = m.Host != ""
+		}
+	}
+	a.render(w, r, http.StatusOK, "list", p)
 }
 
 type eventPage struct {

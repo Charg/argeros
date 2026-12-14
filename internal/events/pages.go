@@ -51,6 +51,8 @@ type card struct {
 	When      string
 	Datetime  string
 	HostNames string
+	// CanEdit shows a signed-in host an Edit link.
+	CanEdit bool
 }
 
 func (a *App) card(e Public) card {

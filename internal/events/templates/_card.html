@@ -9,6 +9,9 @@
 {{- with .Blurb}}
 <p class="blurb">{{.}}</p>
 {{- end}}
+{{- if .CanEdit}}
+<p class="edit"><a href="/events/admin/{{.ID}}">Edit<span class="sr-only"> {{.Title}}</span></a></p>
+{{- end}}
 </div>
 </article>
 {{end}}

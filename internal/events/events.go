@@ -54,4 +54,14 @@ func (a *App) Register(mux *http.ServeMux, deps site.Deps) {
 	mux.Handle("GET /events/static/", http.StripPrefix("/events/static/", http.FileServerFS(static)))
 	mux.HandleFunc("GET /events/{$}", a.list)
 	mux.HandleFunc("GET /events/{id}", a.event)
+	mux.HandleFunc("GET /events/images/{name}", a.image)
+
+	host := func(pattern string, f http.HandlerFunc) { mux.Handle(pattern, deps.Hosts.RequireHost(f)) }
+	host("GET /events/admin", a.admin)
+	host("GET /events/admin/new", a.newEvent)
+	host("POST /events/admin/new", a.saveEvent)
+	host("GET /events/admin/{id}", a.editEvent)
+	host("POST /events/admin/{id}", a.saveEvent)
+	host("GET /events/admin/{id}/cancel", a.confirmCancel)
+	host("POST /events/admin/{id}/cancel", a.cancel)
 }
