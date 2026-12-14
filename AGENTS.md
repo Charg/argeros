@@ -97,6 +97,9 @@ Website for argeros.net
   The client IP for an app is `site.ClientIP(r)` (X-Forwarded-For, trusted only from
   `-trusted-proxies`). The security headers allow same-origin scripts, styles and images only: no
   inline scripts or styles.
+- The `Dockerfile` builds `cmd/site` into a distroless non-root image (tests run in the build) and
+  `.github/workflows/publish.yaml` builds it on pull requests and pushes it to
+  `ghcr.io/charg/argeros` from main. The required `ci` check runs `just lint` and `just test`.
 - The art is pixel art on a 200x112 canvas, drawn from shapes (`cmd/scene/canvas.go`) with
   automatic outlines and light from the window (up and to the right). Check a change with
   `just scene -preview .scratch/scene.png -frame N`.
