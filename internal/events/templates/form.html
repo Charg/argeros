@@ -1,0 +1,98 @@
+{{define "content"}}
+<p><a href="/events/admin">← All events</a></p>
+<h1>{{if .ID}}Edit {{.Form.Title}}{{else}}New event{{end}}</h1>
+{{- if .Cancelled}}
+<p class="banner" role="status">This event is cancelled.</p>
+{{- end}}
+{{- if .Errors}}
+<p class="error" role="alert">Some of this needs fixing: see below.</p>
+{{- end}}
+
+<form class="editor" method="post" action="{{.Action}}" enctype="multipart/form-data">
+{{- with .Form}}
+<div class="field">
+<label for="title">Title</label>
+<input id="title" name="title" value="{{.Title}}" required maxlength="200"{{with $.Errors.title}} aria-invalid="true" aria-describedby="title-error"{{end}}>
+{{- with $.Errors.title}}<p class="error" id="title-error">{{.}}</p>{{end}}
+</div>
+
+<div class="field">
+<label for="blurb">What's the plan?</label>
+<textarea id="blurb" name="blurb" rows="4" maxlength="4000">{{.Blurb}}</textarea>
+</div>
+
+<div class="row">
+<div class="field">
+<label for="start">Starts</label>
+<input id="start" name="start" type="datetime-local" value="{{.Start}}" required{{with $.Errors.start}} aria-invalid="true" aria-describedby="start-error"{{end}}>
+{{- with $.Errors.start}}<p class="error" id="start-error">{{.}}</p>{{end}}
+</div>
+<div class="field">
+<label for="end">Ends <span class="hint">(optional)</span></label>
+<input id="end" name="end" type="datetime-local" value="{{.End}}"{{with $.Errors.end}} aria-invalid="true" aria-describedby="end-error"{{end}}>
+{{- with $.Errors.end}}<p class="error" id="end-error">{{.}}</p>{{end}}
+</div>
+</div>
+
+<div class="field">
+<label for="venue_name">Venue</label>
+<input id="venue_name" name="venue_name" value="{{.VenueName}}" maxlength="200">
+</div>
+<div class="field">
+<label for="venue_address">Address</label>
+<input id="venue_address" name="venue_address" value="{{.VenueAddress}}" maxlength="300">
+</div>
+
+<div class="field private">
+<label for="meeting_details">Meeting details</label>
+<p class="hint" id="meeting-hint">Only sent to people you approve. Where exactly to find you, a door code, a phone number.</p>
+<textarea id="meeting_details" name="meeting_details" rows="3" maxlength="4000" aria-describedby="meeting-hint">{{.MeetingDetails}}</textarea>
+</div>
+
+<fieldset class="field"{{with $.Errors.hosts}} aria-describedby="hosts-error"{{end}}>
+<legend>Hosts</legend>
+{{- range $.Hosts}}
+<label class="check"><input type="checkbox" name="hosts" value="{{.ID}}"{{if .Checked}} checked{{end}}> {{.Name}}</label>
+{{- end}}
+{{- with $.Errors.hosts}}<p class="error" id="hosts-error">{{.}}</p>{{end}}
+</fieldset>
+
+<div class="field">
+<label for="capacity">Room for <span class="hint">(optional, people)</span></label>
+<input id="capacity" name="capacity" type="number" min="1" inputmode="numeric" value="{{.Capacity}}"{{with $.Errors.capacity}} aria-invalid="true" aria-describedby="capacity-error"{{end}}>
+{{- with $.Errors.capacity}}<p class="error" id="capacity-error">{{.}}</p>{{end}}
+</div>
+
+<div class="field">
+<label for="image-file">Image <span class="hint">(optional: JPEG, PNG or WebP, up to 10 MB)</span></label>
+{{- if .Image}}
+<img class="thumb" src="/events/images/{{.Image}}" alt="The event's image">
+<input type="hidden" name="current_image" value="{{.Image}}">
+<label class="check"><input type="checkbox" name="remove_image" value="1"> Remove this image</label>
+{{- end}}
+<input id="image-file" name="image" type="file" accept="image/jpeg,image/png,image/webp"{{with $.Errors.image}} aria-invalid="true" aria-describedby="image-error"{{end}}>
+{{- with $.Errors.image}}<p class="error" id="image-error">{{.}}</p>{{end}}
+</div>
+<div class="field">
+<label for="image_alt">Describe the image <span class="hint">(for people who can't see it)</span></label>
+<input id="image_alt" name="image_alt" value="{{.ImageAlt}}" maxlength="300">
+</div>
+{{- end}}
+
+<div class="actions">
+<button type="submit" name="action" value="save">{{if .ID}}Save changes{{else}}Post event{{end}}</button>
+<button class="quiet" type="submit" name="action" value="preview" formnovalidate>Preview</button>
+</div>
+</form>
+
+{{- with .Preview}}
+<section class="preview" aria-labelledby="preview">
+<h2 id="preview">Preview</h2>
+{{template "card" .}}
+</section>
+{{- end}}
+
+{{- if and .ID (not .Cancelled)}}
+<p><a href="/events/admin/{{.ID}}/cancel">Cancel this event</a></p>
+{{- end}}
+{{end}}

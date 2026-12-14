@@ -22,8 +22,10 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+	_ "time/tzdata" // -tz works in an image with no zoneinfo
 
 	"argeros.net"
+	"argeros.net/internal/events"
 	"argeros.net/internal/hosts"
 	"argeros.net/internal/mail"
 	"argeros.net/internal/site"
@@ -36,6 +38,7 @@ type config struct {
 	baseURL          *url.URL
 	trustedProxies   []netip.Prefix
 	logLevel         slog.Level
+	location         *time.Location
 }
 
 func parseFlags(args []string, stderr io.Writer) (config, error) {
@@ -47,6 +50,7 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 	dataDir, baseURL := siteFlags(fs)
 	trusted := fs.String("trusted-proxies", "10.42.0.0/16", "comma-separated CIDRs whose X-Forwarded-For is trusted")
 	fs.TextVar(&c.logLevel, "log-level", slog.LevelInfo, "minimum log level: DEBUG, INFO, WARN or ERROR")
+	tz := fs.String("tz", "", "the site's time zone, an IANA name like Europe/Copenhagen (default the server's local zone)")
 	if err := fs.Parse(args); err != nil {
 		return c, err
 	}
@@ -61,6 +65,12 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 	}
 	if c.trustedProxies, err = site.ParsePrefixes(*trusted); err != nil {
 		return c, fmt.Errorf("-trusted-proxies: %w", err)
+	}
+	c.location = time.Local
+	if *tz != "" {
+		if c.location, err = time.LoadLocation(*tz); err != nil {
+			return c, fmt.Errorf("-tz: %w", err)
+		}
 	}
 	return c, nil
 }
@@ -153,6 +163,7 @@ func main() {
 func apps(h *hosts.Hosts) []site.App {
 	return []site.App{
 		h,
+		events.New(), // after hosts: events reference hosts_hosts
 	}
 }
 
@@ -172,11 +183,13 @@ func newHandler(ctx context.Context, c config, mailer mail.Mailer, logger *slog.
 		Static: argeros.Static,
 		Apps:   apps(hs),
 		Deps: site.Deps{
-			Store:   st,
-			Mailer:  mailer,
-			Logger:  logger,
-			BaseURL: c.baseURL,
-			Hosts:   hs,
+			Store:    st,
+			Mailer:   mailer,
+			Logger:   logger,
+			BaseURL:  c.baseURL,
+			Hosts:    hs,
+			Data:     c.dataDir,
+			Location: c.location,
 		},
 		TrustedProxies: c.trustedProxies,
 	})

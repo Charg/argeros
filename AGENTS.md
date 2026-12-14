@@ -108,6 +108,15 @@ Website for argeros.net
   history (version = index + 1), applied at startup under the app's name. Never edit or reorder a
   released migration; append a new one. Prefix the app's tables with its name (`events_...`). The
   store holds one connection: inside a transaction use the `*sql.Tx`, never the store.
+- An app keeps files that don't belong in the database (uploaded images) under `deps.Data/<name>/`
+  (`-data`), never elsewhere. Times are stored in UTC and shown in `deps.Location`, the site's
+  zone (`-tz`, an IANA name; default the server's local zone).
+- `internal/events` (`/events/`): hosts post events, anyone sees them. Public pages read
+  `events.Public`, which has no meeting details field; only host pages read `events.Event`.
+  Never add `meeting_details` to `publicColumns` or pass an `Event` to a public template.
+  Hosts manage events at `/events/admin`. Uploaded images only ever reach disk through
+  `saveImage` (decoded and re-encoded, so no EXIF/GPS survives), under random names in
+  `<data>/events/images/`.
 - Apps send email through `deps.Mailer` (`internal/mail`), never SMTP directly. `SMTP_HOST` (with
   `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM`) selects SMTP, always over TLS
   (465 implicit, otherwise STARTTLS); without it mail goes to the log, so `just serve` needs no

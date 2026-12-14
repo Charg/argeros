@@ -10,7 +10,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"argeros.net/internal/events"
 	"argeros.net/internal/hosts"
 	"argeros.net/internal/mail"
 	"argeros.net/internal/store"
@@ -30,6 +32,13 @@ func TestParseFlagsDefaults(t *testing.T) {
 	if len(c.trustedProxies) != 1 || c.trustedProxies[0].String() != "10.42.0.0/16" {
 		t.Errorf("trusted proxies %v", c.trustedProxies)
 	}
+	if c.location != time.Local {
+		t.Errorf("time zone %v, want the local zone", c.location)
+	}
+	c, err = parseFlags([]string{"-tz", "Europe/Copenhagen"}, io.Discard)
+	if err != nil || c.location.String() != "Europe/Copenhagen" {
+		t.Errorf("-tz Europe/Copenhagen: %v, %v", c.location, err)
+	}
 }
 
 func TestParseFlagsRejects(t *testing.T) {
@@ -37,6 +46,7 @@ func TestParseFlagsRejects(t *testing.T) {
 		{"-base-url", "argeros.net"},
 		{"-base-url", "https://argeros.net/sub"},
 		{"-trusted-proxies", "10.0.0.0/8,nope"},
+		{"-tz", "Mars/Olympus_Mons"},
 		{"stray"},
 	} {
 		if _, err := parseFlags(args, io.Discard); err == nil {
@@ -54,7 +64,7 @@ func TestNewHandler(t *testing.T) {
 	if c.baseURL.String() != "https://argeros.net" {
 		t.Errorf("base URL %s", c.baseURL)
 	}
-	_, st, err := newHandler(context.Background(), c, nil, slog.New(slog.DiscardHandler))
+	h, st, err := newHandler(context.Background(), c, nil, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,6 +78,15 @@ func TestNewHandler(t *testing.T) {
 	}
 	if v, err := st.Version(context.Background(), hs.Name()); err != nil || v != len(hs.Migrations()) {
 		t.Errorf("hosts at version %d (%v), want %d", v, err, len(hs.Migrations()))
+	}
+	ev := events.New()
+	if v, err := st.Version(context.Background(), ev.Name()); err != nil || v != len(ev.Migrations()) {
+		t.Errorf("events at version %d (%v), want %d", v, err, len(ev.Migrations()))
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/events/", nil))
+	if rec.Code != http.StatusOK {
+		t.Errorf("GET /events/: %d", rec.Code)
 	}
 }
 

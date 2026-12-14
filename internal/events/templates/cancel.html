@@ -1,0 +1,9 @@
+{{define "content"}}
+<h1>Cancel {{.Event.Title}}?</h1>
+<p>{{.Event.When}}{{with .Event.VenueName}} at {{.}}{{end}}.</p>
+<p>It stays on the site, marked cancelled. This can't be undone.</p>
+<form class="actions" method="post" action="/events/admin/{{.Event.ID}}/cancel">
+<button type="submit">Yes, cancel it</button>
+<a class="button quiet" href="/events/admin/{{.Event.ID}}">No, keep it</a>
+</form>
+{{end}}

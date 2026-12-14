@@ -1,0 +1,22 @@
+{{define "content"}}
+<h1>What we're up to</h1>
+<p class="lede">Things Chris and Grace have planned. Come along!</p>
+
+<section aria-labelledby="upcoming">
+<h2 id="upcoming">Coming up</h2>
+{{- range .Upcoming}}
+{{template "card" .}}
+{{- else}}
+<p class="empty">Nothing planned right now. Check back soon!</p>
+{{- end}}
+</section>
+
+{{- if .Past}}
+<details class="recently">
+<summary><h2>Recently</h2></summary>
+{{- range .Past}}
+{{template "card" .}}
+{{- end}}
+</details>
+{{- end}}
+{{end}}

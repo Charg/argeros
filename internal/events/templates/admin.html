@@ -1,0 +1,32 @@
+{{define "content"}}
+<h1>Manage events</h1>
+<p><a class="button" href="/events/admin/new">New event</a></p>
+
+<h2>Coming up</h2>
+{{- if .Upcoming}}
+<ul class="rows">
+{{- range .Upcoming}}{{template "adminRow" .}}{{end}}
+</ul>
+{{- else}}
+<p class="empty">Nothing planned.</p>
+{{- end}}
+
+<h2>Past</h2>
+{{- if .Past}}
+<ul class="rows">
+{{- range .Past}}{{template "adminRow" .}}{{end}}
+</ul>
+{{- else}}
+<p>Nothing yet.</p>
+{{- end}}
+<p><a href="/hosts/settings">Your passkeys</a></p>
+{{end}}
+
+{{define "adminRow"}}
+<li>
+<a href="/events/{{.ID}}">{{.Title}}</a>{{if .Cancelled}} <span class="tag">Cancelled</span>{{end}}
+<br><span class="when">{{.When}}{{with .HostNames}} · {{.}}{{end}}</span>
+<br><a href="/events/admin/{{.ID}}">Edit<span class="sr-only"> {{.Title}}</span></a>
+{{- if not .Cancelled}} · <a href="/events/admin/{{.ID}}/cancel">Cancel<span class="sr-only"> {{.Title}}</span></a>{{end}}
+</li>
+{{end}}
