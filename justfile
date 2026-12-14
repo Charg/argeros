@@ -21,6 +21,11 @@ fmt:
 test:
     go test ./...
 
+# Redraw the home page scene into assets/scene/ (extra args go to cmd/scene).
+[positional-arguments]
+scene *args:
+    hack/scene.sh "$@"
+
 # Install the prek git hooks from .pre-commit-config.yaml (once per clone).
 install-hooks:
     prek install

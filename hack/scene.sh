@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Redraw the home page scene (cmd/scene) into assets/scene/. Extra args go to cmd/scene, e.g.
+# `just scene -preview .scratch/scene.png -frame 18` to also write an enlarged PNG of one frame.
+
+# shellcheck source=hack/tools.sh
+source "$(dirname "${BASH_SOURCE[0]}")/tools.sh"
+
+require_tools go
+
+cd "${REPO_ROOT}"
+go run ./cmd/scene -out assets/scene "$@"

@@ -11,6 +11,7 @@ The toolchain is a nix flake. [direnv](https://direnv.net/) loads it through `.e
 just                # list recipes
 just lint           # run every linter (what CI runs)
 just install-hooks  # install the prek git hooks
+just scene          # redraw the home page scene into assets/scene/
 ```
 
 Generated from <https://github.com/Charg/template>. Pull template updates with `copier update`.
