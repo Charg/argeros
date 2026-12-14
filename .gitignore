@@ -37,3 +37,4 @@ bin/
 # Local, per-developer project instructions
 CLAUDE.local.md
 .playwright-mcp/
+.rotor/

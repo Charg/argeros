@@ -1,0 +1,97 @@
+# rotor configuration. Commented settings show their defaults; uncomment one to change it.
+
+# Names this project's terminals and labels: a lowercase letter, then up to 22 of a-z 0-9 - _.
+project = "argeros-net"
+
+# Jobs worked at once.
+# max_workers = 3
+
+# Tries per job before it fails.
+# max_attempts = 3
+
+# Times code review may send a job back to its worker before the job fails. Separate from
+# max_attempts.
+# max_review_rounds = 2
+
+# What happens to a submitted job's branch:
+#   "auto"  open a PR with auto-merge (needs required status checks on the default branch)
+#   "pr"    open a PR and leave merging to a human
+#   "local" no remote: a human accepts the branch on the board and rotor merges it locally
+# merge_policy = "pr"
+
+# Where job worktrees go, relative to this file. {project} is replaced by the project name.
+# worktree_root = "../{project}-wt"
+
+# Commands workers and graders run to check their work, each through sh -c. With none they skip
+# verification. rotor init sets them from the justfile's lint and test recipes.
+verify = ["just lint", "just test"]
+
+# Commands run in order, each through sh -c, in a job's new worktree before its worker starts
+# (dependencies, local env files). The first failure fails the dispatch and removes the worktree.
+# setup = ["just worktree-setup"]
+
+# Commands run in order, each through sh -c, in a job's worktree just before rotor removes it
+# (stopping containers it started). A failure is noted but never keeps the worktree.
+# teardown = ["just worktree-teardown"]
+
+# Each agent's command is a program and its arguments, run as given (no shell). In a worker's or
+# grader's command, {session} becomes a fresh UUID at each launch, recorded with the agent and in
+# the event log so its transcript can be found later. claude takes it as --session-id; other agent
+# CLIs may have no such flag, so leave it out for them.
+
+# Works one job, ticket by ticket, in its own worktree.
+[worker]
+# command = ["claude"]
+# With its session recorded:
+#   command = ["claude", "--session-id", "{session}"]
+# Overrides the built-in worker prompt template.
+# prompt = ".rotor/worker-prompt.md"
+
+# Checks each ticket of a submitted job against its acceptance criteria. Best a different agent or model.
+[grader]
+# command = ["claude"]
+# With its session recorded:
+#   command = ["claude", "--session-id", "{session}"]
+# Or another agent, e.g. ["codex"].
+
+# Handles escalations (failed, stalled, done jobs, workers' questions and concerns), in the space's
+# mgmt tab.
+[mgmt]
+# command = ["claude"]
+# When rotor init restarts mgmt (it exited, herdr restarted), it runs resume with {session} set to
+# the session the tab last ran, so the conversation carries on; rotor init --fresh runs command.
+# The default applies only while command is the default: with your own command and no resume,
+# mgmt always starts fresh, and resume = [] turns resuming off.
+# resume = ["claude", "--resume", "{session}"]
+
+# Your tab for planning jobs: shaping, specs, tickets and the concern inbox. rotor never types
+# into it. Defaults to mgmt's command, and then to mgmt's resume.
+[planner]
+# command = ["claude"]
+# Resumes the planner's last session when rotor init restarts it, as for mgmt.
+# resume = ["claude", "--resume", "{session}"]
+
+# Code review: after a job's grade is satisfied, reviewers (correctness, security, tests, design,
+# performance) read the whole change at once, each in a worktree of its own, and a judge weighs
+# their findings. Blocking findings send the job back to its worker; advisory ones go in the PR.
+# Features, bugs and chores are reviewed; spikes never are.
+[review]
+# enabled = true
+# The reviewers' command; defaults to [grader].command. A [[reviewer]] may set its own.
+# command = ["claude"]
+# Each reviewer and the judge in a worktree of its own; false shares one per job.
+# isolate = true
+
+# Weighs the reviewers' findings and writes the report. Defaults to [review].command; best a
+# different agent or model from the worker's.
+[review.judge]
+# command = ["claude"]
+
+# A reviewer of your own, or one replacing a default of the same name (enabled = false drops
+# it). Give it a focus as a prompt file or a list of checks; an advisory reviewer
+# (blocking = false) never sends a job back.
+# [[reviewer]]
+#   name = "docs"
+#   checks = ["README and docs/ match the change", "New flags are documented"]
+#   blocking = false
+#   command = ["claude", "--model", "sonnet"]
