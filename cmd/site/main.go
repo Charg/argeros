@@ -2,6 +2,9 @@
 // behind Traefik, with /healthz on a separate address.
 //
 //	go run ./cmd/site -data .scratch/data
+//
+// `site enroll-host -name Grace -email grace@example.com` (with the server's -data and -base-url)
+// prints a one-time link that gives a host a passkey.
 package main
 
 import (
@@ -21,6 +24,7 @@ import (
 	"time"
 
 	"argeros.net"
+	"argeros.net/internal/hosts"
 	"argeros.net/internal/mail"
 	"argeros.net/internal/site"
 	"argeros.net/internal/store"
@@ -40,8 +44,7 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 	fs.SetOutput(stderr)
 	fs.StringVar(&c.addr, "addr", ":8080", "HTTP listen address")
 	fs.StringVar(&c.healthAddr, "health-addr", ":8081", "listen address for /healthz")
-	fs.StringVar(&c.dataDir, "data", "./data", "data directory (the database lives here)")
-	baseURL := fs.String("base-url", "http://localhost:8080", "the site's public URL, for links in emails")
+	dataDir, baseURL := siteFlags(fs)
 	trusted := fs.String("trusted-proxies", "10.42.0.0/16", "comma-separated CIDRs whose X-Forwarded-For is trusted")
 	fs.TextVar(&c.logLevel, "log-level", slog.LevelInfo, "minimum log level: DEBUG, INFO, WARN or ERROR")
 	if err := fs.Parse(args); err != nil {
@@ -51,19 +54,82 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 		return c, fmt.Errorf("unexpected arguments: %v", fs.Args())
 	}
 
-	u, err := url.Parse(*baseURL)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || (u.Path != "" && u.Path != "/") {
-		return c, fmt.Errorf("-base-url %q: want an absolute http(s) URL with no path", *baseURL)
+	c.dataDir = *dataDir
+	var err error
+	if c.baseURL, err = parseBaseURL(*baseURL); err != nil {
+		return c, err
 	}
-	u.Path = ""
-	c.baseURL = u
 	if c.trustedProxies, err = site.ParsePrefixes(*trusted); err != nil {
 		return c, fmt.Errorf("-trusted-proxies: %w", err)
 	}
 	return c, nil
 }
 
+// siteFlags are the flags of every command that opens the site's store: the server and
+// enroll-host must agree on them.
+func siteFlags(fs *flag.FlagSet) (dataDir, baseURL *string) {
+	dataDir = fs.String("data", "./data", "data directory (the database lives here)")
+	baseURL = fs.String("base-url", "http://localhost:8080", "the site's public URL, for links in emails")
+	return dataDir, baseURL
+}
+
+func parseBaseURL(s string) (*url.URL, error) {
+	u, err := url.Parse(s)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || (u.Path != "" && u.Path != "/") {
+		return nil, fmt.Errorf("-base-url %q: want an absolute http(s) URL with no path", s)
+	}
+	u.Path = ""
+	return u, nil
+}
+
+// enrollHost is `site enroll-host`: it creates a host (or finds the one with that email) and prints
+// a one-time link that registers a passkey for them.
+func enrollHost(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("site enroll-host", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	dataDir, base := siteFlags(fs)
+	name := fs.String("name", "", "the host's name, as the site shows it")
+	email := fs.String("email", "", "the host's email address, which identifies them")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("unexpected arguments: %v", fs.Args())
+	}
+	baseURL, err := parseBaseURL(*base)
+	if err != nil {
+		return err
+	}
+	st, err := store.Open(ctx, *dataDir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = st.Close() }()
+	hs, err := hosts.New(st, baseURL)
+	if err != nil {
+		return err
+	}
+	token, err := hs.Enroll(ctx, *name, *email)
+	if err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintf(stderr, "Send %s this link. It works once, for %d hours, and replaces any link they had:\n",
+		*name, int(hosts.EnrolmentLifetime.Hours()))
+	_, err = fmt.Fprintf(stdout, "%s/hosts/enroll/%s\n", baseURL, token)
+	return err
+}
+
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "enroll-host" {
+		if err := enrollHost(context.Background(), os.Args[2:], os.Stdout, os.Stderr); err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				return
+			}
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	c, err := parseFlags(os.Args[1:], os.Stderr)
 	if err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -84,8 +150,10 @@ func main() {
 }
 
 // apps are the apps the site mounts. Adding one is a line here.
-func apps() []site.App {
-	return []site.App{}
+func apps(h *hosts.Hosts) []site.App {
+	return []site.App{
+		h,
+	}
 }
 
 // newHandler opens the store in c.dataDir, creating it if needed, and builds the site's handler
@@ -95,14 +163,20 @@ func newHandler(ctx context.Context, c config, mailer mail.Mailer, logger *slog.
 	if err != nil {
 		return nil, nil, err
 	}
+	hs, err := hosts.New(st, c.baseURL)
+	if err != nil {
+		_ = st.Close()
+		return nil, nil, err
+	}
 	h, err := site.New(ctx, site.Config{
 		Static: argeros.Static,
-		Apps:   apps(),
+		Apps:   apps(hs),
 		Deps: site.Deps{
 			Store:   st,
 			Mailer:  mailer,
 			Logger:  logger,
 			BaseURL: c.baseURL,
+			Hosts:   hs,
 		},
 		TrustedProxies: c.trustedProxies,
 	})

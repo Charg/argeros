@@ -35,6 +35,25 @@ type Deps struct {
 	// BaseURL is the site's public URL (scheme and host, no trailing slash), for links that leave
 	// the site, such as in emails.
 	BaseURL *url.URL
+	// Hosts tells who is signed in: wrap a host-only handler in Hosts.RequireHost, and read the
+	// host with Hosts.Current.
+	Hosts Hosts
+}
+
+// Host is one of the people who run the site (Chris and Grace), signed in with a passkey.
+type Host struct {
+	ID    int64
+	Name  string
+	Email string
+}
+
+// Hosts is host sign-in, for apps: internal/hosts implements it.
+type Hosts interface {
+	// RequireHost lets only a signed-in host through to next, and refuses cross-origin writes. A
+	// page request without a host is sent to the sign-in page and back; any other is a 401.
+	RequireHost(next http.Handler) http.Handler
+	// Current is the host who made r, if one is signed in.
+	Current(r *http.Request) (Host, bool)
 }
 
 // App is a part of the site mounted under its own path prefix.
@@ -46,7 +65,8 @@ type App interface {
 	// Every request under it goes to the app, and nothing else does.
 	Prefix() string
 	// Register adds the app's routes to mux, with their full paths ("GET /events/{id}"). Routes
-	// outside Prefix are never reached.
+	// outside Prefix are never reached. The request log shows a request's route pattern, never its
+	// path, so a path segment may carry a secret (a one-time link's token).
 	Register(mux *http.ServeMux, deps Deps)
 }
 
@@ -112,7 +132,7 @@ func New(ctx context.Context, cfg Config) (http.Handler, error) {
 		deps.Logger = logger.With("app", name)
 		sub := http.NewServeMux()
 		app.Register(sub, deps)
-		mux.Handle(prefix, sub)
+		mux.Handle(prefix, recordRoute(prefix, sub))
 	}
 	return withClientIP(cfg.TrustedProxies, logRequests(logger, securityHeaders(mux))), nil
 }
@@ -171,17 +191,40 @@ func (w *statusWriter) Write(b []byte) (int, error) {
 
 func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
+type routeKey struct{}
+
+// recordRoute tells logRequests which of an app's routes a request matched: its pattern, or the
+// app's prefix when none did.
+func recordRoute(prefix string, mux *http.ServeMux) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if route, ok := r.Context().Value(routeKey{}).(*string); ok {
+			_, *route = mux.Handler(r)
+			if *route == "" {
+				*route = prefix
+			}
+		}
+		mux.ServeHTTP(w, r)
+	})
+}
+
+// logRequests logs each request. An app's request is logged by its route pattern (see App.Register),
+// a static file's by its path.
 func logRequests(logger *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		sw := &statusWriter{ResponseWriter: w}
-		next.ServeHTTP(sw, r)
+		route := new(string)
+		next.ServeHTTP(sw, r.WithContext(context.WithValue(r.Context(), routeKey{}, route)))
 		if sw.status == 0 {
 			sw.status = http.StatusOK
 		}
+		pathAttr := slog.String("path", r.URL.Path)
+		if *route != "" {
+			pathAttr = slog.String("route", *route)
+		}
 		logger.LogAttrs(r.Context(), slog.LevelInfo, "request",
 			slog.String("method", r.Method),
-			slog.String("path", r.URL.Path),
+			pathAttr,
 			slog.Int("status", sw.status),
 			slog.Duration("duration", time.Since(start)),
 			slog.String("client_ip", ClientIP(r).String()),
