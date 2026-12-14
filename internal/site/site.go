@@ -38,6 +38,11 @@ type Deps struct {
 	// Hosts tells who is signed in: wrap a host-only handler in Hosts.RequireHost, and read the
 	// host with Hosts.Current.
 	Hosts Hosts
+	// Data is the data directory (-data). An app keeps files that don't belong in the database
+	// (uploaded images) in Data/<name>/.
+	Data string
+	// Location is the site's time zone (-tz): store times in UTC, show them in Location.
+	Location *time.Location
 }
 
 // Host is one of the people who run the site (Chris and Grace), signed in with a passkey.
