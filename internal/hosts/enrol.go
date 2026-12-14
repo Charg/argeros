@@ -20,8 +20,9 @@ const EnrolmentLifetime = 24 * time.Hour
 // Enroll creates the host with email (or renames the one there is) and returns the token of a
 // new one-time enrolment link, /hosts/enroll/<token>, which registers a passkey for them. Any
 // unused link the host had stops working, so running it again is how a host who lost their
-// passkeys gets back in. db must have the hosts migrations applied.
-func Enroll(ctx context.Context, db *sql.DB, name, email string, now time.Time) (token string, err error) {
+// passkeys gets back in. It brings the app's tables up to date first, so it works on a store the
+// server hasn't opened yet.
+func (h *Hosts) Enroll(ctx context.Context, name, email string) (token string, err error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return "", errors.New("hosts: enroll: no name")
@@ -30,7 +31,11 @@ func Enroll(ctx context.Context, db *sql.DB, name, email string, now time.Time) 
 	if err != nil || addr.Name != "" {
 		return "", fmt.Errorf("hosts: enroll: email %q: want a bare address", email)
 	}
-	tx, err := db.BeginTx(ctx, nil)
+	if err := h.db.Migrate(ctx, h.Name(), h.Migrations()); err != nil {
+		return "", err
+	}
+	now := h.now()
+	tx, err := h.db.BeginTx(ctx, nil)
 	if err != nil {
 		return "", err
 	}
@@ -39,7 +44,7 @@ func Enroll(ctx context.Context, db *sql.DB, name, email string, now time.Time) 
 			_ = tx.Rollback()
 		}
 	}()
-	host, err := CreateHost(ctx, tx, name, addr.Address, now)
+	host, err := createHost(ctx, tx, name, addr.Address, now)
 	if err != nil {
 		return "", err
 	}
@@ -189,6 +194,11 @@ func (h *Hosts) enrolFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := addCredential(ctx, tx, u.ID, cred, now); err != nil {
+		h.fail(w, r, "enrolling", err)
+		return
+	}
+	// Enrolling again is how a host recovers from a lost device: sign that device out.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM hosts_sessions WHERE host_id = ?`, u.ID); err != nil {
 		h.fail(w, r, "enrolling", err)
 		return
 	}

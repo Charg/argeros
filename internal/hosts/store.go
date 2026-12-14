@@ -17,9 +17,9 @@ import (
 	"argeros.net/internal/site"
 )
 
-// Migrations is the hosts app's schema history. Times are Unix seconds. Secrets handed out in
+// migrations is the hosts app's schema history. Times are Unix seconds. Secrets handed out in
 // cookies and links (sessions, ceremonies, enrolment tokens) are stored as their SHA-256.
-var Migrations = []string{
+var migrations = []string{
 	`CREATE TABLE hosts_hosts (
 	id          INTEGER PRIMARY KEY,
 	name        TEXT    NOT NULL,
@@ -85,8 +85,8 @@ func (u *user) WebAuthnName() string                       { return u.Email }
 func (u *user) WebAuthnDisplayName() string                { return u.Name }
 func (u *user) WebAuthnCredentials() []webauthn.Credential { return u.credentials }
 
-// CreateHost adds a host, or renames the one with that email.
-func CreateHost(ctx context.Context, db querier, name, email string, now time.Time) (site.Host, error) {
+// createHost adds a host, or renames the one with that email.
+func createHost(ctx context.Context, db querier, name, email string, now time.Time) (site.Host, error) {
 	handle := make([]byte, 32)
 	_, _ = rand.Read(handle)
 	host := site.Host{Name: name}

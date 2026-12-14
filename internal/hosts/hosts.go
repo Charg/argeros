@@ -93,7 +93,7 @@ func (*Hosts) Name() string { return "hosts" }
 func (*Hosts) Prefix() string { return "/hosts/" }
 
 // Migrations implements site.Migrator.
-func (*Hosts) Migrations() []string { return Migrations }
+func (*Hosts) Migrations() []string { return migrations }
 
 // Register implements site.App.
 func (h *Hosts) Register(mux *http.ServeMux, deps site.Deps) {

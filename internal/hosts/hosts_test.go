@@ -127,7 +127,7 @@ func (ts *testSite) addHost(name, email string, a *authenticator) site.Host {
 	t := ts.t
 	t.Helper()
 	ctx := context.Background()
-	host, err := CreateHost(ctx, ts.hosts.db.DB, name, email, ts.clock)
+	host, err := createHost(ctx, ts.hosts.db, name, email, ts.clock)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -98,7 +98,9 @@ Website for argeros.net
   Host-only pages and endpoints go through `deps.Hosts` (`internal/hosts`, passkey sign-in at
   `/hosts/login`): wrap the handler in `deps.Hosts.RequireHost` (it also refuses cross-origin
   POSTs) and read who it is with `deps.Hosts.Current(r)`. Never check the session cookie
-  yourself. Hosts are added only by `site enroll-host` (see README), never by a page. The client IP for an app is `site.ClientIP(r)` (X-Forwarded-For, trusted only from
+  yourself. Hosts are added only by `site enroll-host` (see README), never by a page. The request
+  log shows an app request's route pattern (`GET /hosts/enroll/{token}`), never its path, so a
+  secret may be a path segment; never log `r.URL` yourself. The client IP for an app is `site.ClientIP(r)` (X-Forwarded-For, trusted only from
   `-trusted-proxies`). The security headers allow same-origin scripts, styles and images only: no
   inline scripts or styles.
 - Storage is one SQLite database, `<-data>/site.db` (`internal/store`, pure-Go `modernc.org/sqlite`).

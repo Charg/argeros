@@ -126,6 +126,15 @@ func (h *Hosts) remove(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, "removing a passkey", err)
 		return
 	}
+	// The passkey may be on a lost device that is still signed in: sign out all but this one.
+	var current []byte
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		current = hashOf(c.Value)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM hosts_sessions WHERE host_id = ? AND id_hash IS NOT ?`, host.ID, current); err != nil {
+		h.fail(w, r, "removing a passkey", err)
+		return
+	}
 	if err := tx.Commit(); err != nil {
 		h.fail(w, r, "removing a passkey", err)
 		return

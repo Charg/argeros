@@ -62,8 +62,12 @@ func TestNewHandler(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(data, store.FileName)); err != nil {
 		t.Errorf("no database in -data: %v", err)
 	}
-	if v, err := st.Version(context.Background(), "hosts"); err != nil || v != len(hosts.Migrations) {
-		t.Errorf("hosts at version %d (%v), want %d", v, err, len(hosts.Migrations))
+	hs, err := hosts.New(st, c.baseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, err := st.Version(context.Background(), hs.Name()); err != nil || v != len(hs.Migrations()) {
+		t.Errorf("hosts at version %d (%v), want %d", v, err, len(hs.Migrations()))
 	}
 }
 
@@ -86,7 +90,8 @@ func TestEnrollHost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, st, err := newHandler(ctx, c, nil, slog.New(slog.DiscardHandler))
+	var log strings.Builder
+	h, st, err := newHandler(ctx, c, nil, slog.New(slog.NewJSONHandler(&log, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,6 +100,20 @@ func TestEnrollHost(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, link, nil))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Welcome, Grace") {
 		t.Errorf("GET %s: %d\n%s", link, rec.Code, rec.Body.String())
+	}
+	begin := httptest.NewRequest(http.MethodPost, link+"/begin", nil)
+	begin.Header.Set("Sec-Fetch-Site", "same-origin")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, begin)
+	if rec.Code != http.StatusOK {
+		t.Errorf("POST %s/begin: %d %s", link, rec.Code, rec.Body.String())
+	}
+	// Anyone who reads the logs could otherwise use the link.
+	if strings.Contains(log.String(), token) {
+		t.Errorf("the enrolment token is in the log:\n%s", log.String())
+	}
+	if !strings.Contains(log.String(), "/hosts/enroll/{token}") {
+		t.Errorf("the log doesn't show the enrolment route:\n%s", log.String())
 	}
 
 	for _, bad := range [][]string{

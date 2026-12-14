@@ -44,8 +44,7 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 	fs.SetOutput(stderr)
 	fs.StringVar(&c.addr, "addr", ":8080", "HTTP listen address")
 	fs.StringVar(&c.healthAddr, "health-addr", ":8081", "listen address for /healthz")
-	fs.StringVar(&c.dataDir, "data", "./data", "data directory (the database lives here)")
-	baseURL := fs.String("base-url", "http://localhost:8080", "the site's public URL, for links in emails")
+	dataDir, baseURL := siteFlags(fs)
 	trusted := fs.String("trusted-proxies", "10.42.0.0/16", "comma-separated CIDRs whose X-Forwarded-For is trusted")
 	fs.TextVar(&c.logLevel, "log-level", slog.LevelInfo, "minimum log level: DEBUG, INFO, WARN or ERROR")
 	if err := fs.Parse(args); err != nil {
@@ -55,6 +54,7 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 		return c, fmt.Errorf("unexpected arguments: %v", fs.Args())
 	}
 
+	c.dataDir = *dataDir
 	var err error
 	if c.baseURL, err = parseBaseURL(*baseURL); err != nil {
 		return c, err
@@ -63,6 +63,14 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 		return c, fmt.Errorf("-trusted-proxies: %w", err)
 	}
 	return c, nil
+}
+
+// siteFlags are the flags of every command that opens the site's store: the server and
+// enroll-host must agree on them.
+func siteFlags(fs *flag.FlagSet) (dataDir, baseURL *string) {
+	dataDir = fs.String("data", "./data", "data directory (the database lives here)")
+	baseURL = fs.String("base-url", "http://localhost:8080", "the site's public URL, for links in emails")
+	return dataDir, baseURL
 }
 
 func parseBaseURL(s string) (*url.URL, error) {
@@ -79,8 +87,7 @@ func parseBaseURL(s string) (*url.URL, error) {
 func enrollHost(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("site enroll-host", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	dataDir := fs.String("data", "./data", "data directory (the database lives here)")
-	base := fs.String("base-url", "http://localhost:8080", "the site's public URL, for the link")
+	dataDir, base := siteFlags(fs)
 	name := fs.String("name", "", "the host's name, as the site shows it")
 	email := fs.String("email", "", "the host's email address, which identifies them")
 	if err := fs.Parse(args); err != nil {
@@ -98,10 +105,11 @@ func enrollHost(ctx context.Context, args []string, stdout, stderr io.Writer) er
 		return err
 	}
 	defer func() { _ = st.Close() }()
-	if err := st.Migrate(ctx, (*hosts.Hosts)(nil).Name(), hosts.Migrations); err != nil {
+	hs, err := hosts.New(st, baseURL)
+	if err != nil {
 		return err
 	}
-	token, err := hosts.Enroll(ctx, st.DB, *name, *email, time.Now())
+	token, err := hs.Enroll(ctx, *name, *email)
 	if err != nil {
 		return err
 	}
