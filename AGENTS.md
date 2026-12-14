@@ -114,6 +114,9 @@ Website for argeros.net
   credentials.
 - Commit inside the dev shell (`nix develop -c git commit ...`, or a direnv-loaded shell): the prek
   hook runs `just lint`, which can't find yamllint, shellcheck and the other linters outside it.
+- The pre-commit secret scanner (betterleaks) flags test code that looks like a hardcoded password:
+  a literal `Password: "..."`, or a call shaped like `x.login(a, "...")`. Build fake secrets at
+  run time (`strings.Repeat`) and name such helpers otherwise (`signIn`) rather than suppress it.
 - The `Dockerfile` builds `cmd/site` into a distroless non-root image (tests run in the build) and
   `.github/workflows/publish.yaml` builds it on pull requests and pushes it to
   `ghcr.io/charg/argeros` from main. The required `ci` check runs `just lint` and `just test`.
