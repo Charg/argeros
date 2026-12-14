@@ -1,6 +1,7 @@
 package main
 
 import (
+	"image"
 	"image/color"
 	"math"
 	"strconv"
@@ -10,17 +11,25 @@ import (
 type Canvas struct {
 	W, H int
 	Pix  []color.RGBA
+	// Emit marks the pixels that give off their own light (a lit lamp, a screen, the night sky
+	// outside), which Light leaves as they are.
+	Emit []bool
+	// Clip is the part of the canvas Draw and Light work on; the rest is left alone.
+	Clip image.Rectangle
 }
 
 func NewCanvas(w, h int) *Canvas {
-	return &Canvas{W: w, H: h, Pix: make([]color.RGBA, w*h)}
+	return &Canvas{W: w, H: h, Pix: make([]color.RGBA, w*h), Emit: make([]bool, w*h), Clip: image.Rect(0, 0, w, h)}
 }
 
 func (c *Canvas) in(x, y int) bool { return x >= 0 && y >= 0 && x < c.W && y < c.H }
 
-func (c *Canvas) Set(x, y int, col color.RGBA) {
+func (c *Canvas) Set(x, y int, col color.RGBA) { c.paint(x, y, col, false) }
+
+func (c *Canvas) paint(x, y int, col color.RGBA, emit bool) {
 	if c.in(x, y) {
 		c.Pix[y*c.W+x] = col
+		c.Emit[y*c.W+x] = emit
 	}
 }
 
@@ -36,10 +45,24 @@ func (c *Canvas) Over(src *Canvas, dx, dy int) {
 	for y := range src.H {
 		for x := range src.W {
 			if p := src.At(x, y); p.A > 0 {
-				c.Set(x+dx, y+dy, p)
+				c.paint(x+dx, y+dy, p, src.Emit[y*src.W+x])
 			}
 		}
 	}
+}
+
+// Crop copies the part of c inside r.
+func (c *Canvas) Crop(r image.Rectangle) *Canvas {
+	out := NewCanvas(r.Dx(), r.Dy())
+	for y := range out.H {
+		for x := range out.W {
+			if c.in(x+r.Min.X, y+r.Min.Y) {
+				i := (y+r.Min.Y)*c.W + x + r.Min.X
+				out.paint(x, y, c.Pix[i], c.Emit[i])
+			}
+		}
+	}
+	return out
 }
 
 // Mask reports whether a point (a pixel centre) is inside a shape.
@@ -107,10 +130,11 @@ func Inter(a, b Mask) Mask { return func(x, y float64) bool { return a(x, y) && 
 
 // Paint fills a shape. Shade colours the pixels whose ShadeAt neighbour is outside the shape (a
 // band along the far side from the light), Light those whose LightAt neighbour is, and Line draws
-// a one-pixel outline around it.
+// a one-pixel outline around it. A Glow shape gives off its own light, so night leaves it bright.
 type Paint struct {
 	Fill, Shade, Light, Line color.RGBA
 	ShadeAt, LightAt         [2]int
+	Glow                     bool
 }
 
 // lit is the scene's lighting: the window is up and to the right.
@@ -122,9 +146,13 @@ func flat(fill color.RGBA) Paint { return Paint{Fill: fill} }
 
 func lined(fill, line color.RGBA) Paint { return Paint{Fill: fill, Line: line} }
 
+// glow is a flat colour that gives off its own light when on is set (at night).
+func glow(fill color.RGBA, on bool) Paint { return Paint{Fill: fill, Glow: on} }
+
 func (c *Canvas) Draw(m Mask, p Paint) {
-	for y := range c.H {
-		for x := range c.W {
+	r := c.Clip.Intersect(image.Rect(0, 0, c.W, c.H))
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		for x := r.Min.X; x < r.Max.X; x++ {
 			if hit(m, x, y) {
 				col := p.Fill
 				switch {
@@ -133,9 +161,9 @@ func (c *Canvas) Draw(m Mask, p Paint) {
 				case p.Shade.A > 0 && !hit(m, x+p.ShadeAt[0], y+p.ShadeAt[1]):
 					col = p.Shade
 				}
-				c.Set(x, y, col)
+				c.paint(x, y, col, p.Glow)
 			} else if p.Line.A > 0 && (hit(m, x-1, y) || hit(m, x+1, y) || hit(m, x, y-1) || hit(m, x, y+1)) {
-				c.Set(x, y, p.Line)
+				c.paint(x, y, p.Line, p.Glow)
 			}
 		}
 	}

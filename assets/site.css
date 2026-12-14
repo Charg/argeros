@@ -4,6 +4,13 @@
   --ink: #5a4232;
 }
 
+/* After dark where we live (site.js sets .night). */
+:root.night {
+  color-scheme: dark;
+  --bg: #24212f;
+  --ink: #e6d9c2;
+}
+
 * { box-sizing: border-box; }
 
 body {
@@ -14,6 +21,7 @@ body {
   background: var(--bg);
   color: var(--ink);
   font: 1rem/1.5 ui-rounded, "Nunito", system-ui, sans-serif;
+  transition: background-color 0.6s, color 0.6s;
 }
 
 main {
@@ -23,8 +31,9 @@ main {
   padding: 1.5rem;
 }
 
-/* The scene is 200x112 art pixels. Whole-number scales keep them crisp; placement and the bob are
-   in art pixels (--art-px, from scene.css), so they scale with it. */
+/* The scene is 200x112 art pixels. Whole-number scales keep them crisp. Each layer is placed and
+   sized in art pixels (--x, --y, --w, --h and --art-px, from scene.css), and shows one frame of
+   its sprite sheet at a time: scene.css steps through them. */
 .scene {
   position: relative;
   container-type: inline-size;
@@ -37,25 +46,56 @@ main {
 @media (min-width: 880px) { .scene { width: 800px; } }
 @media (min-width: 1280px) { .scene { width: 1000px; } }
 
-.scene img {
+.scene .layer {
   position: absolute;
-  display: block;
-  height: auto;
+  left: calc(var(--x) * var(--art-px));
+  top: calc(var(--y) * var(--art-px));
+  width: calc(var(--w) * var(--art-px));
+  height: calc(var(--h) * var(--art-px));
+}
+
+.scene .layer,
+.scene .sprite > span {
+  background-repeat: no-repeat;
+  background-size: auto 100%;
   image-rendering: pixelated;
 }
 
-.scene .room { inset: 0; width: 100%; }
-
-.sprite {
-  animation: bob ease-in-out infinite alternate;
+/* The three of us are buttons: tap one to say hi, and they play their reaction once. The lamp is
+   one too: it switches night on and off. */
+.scene .sprite,
+.scene .lamp-switch {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.scene .sprite > span {
+  position: absolute;
+  inset: 0;
+}
+.scene .sprite .react,
+.scene .sprite.reacting .idle { visibility: hidden; }
+.scene .sprite.reacting .react { visibility: visible; }
+.scene .sprite:focus-visible,
+.scene .lamp-switch:focus-visible {
+  outline: 2px solid #fdf6e3;
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
-@keyframes bob {
-  to { transform: translateY(calc(-1 * var(--art-px))); }
+.clock {
+  margin: 0;
+  font-size: 0.95rem;
+  opacity: 0.85;
 }
 
+/* Hold every layer on one frame; a reaction shows its key pose. */
 @media (prefers-reduced-motion: reduce) {
-  .sprite { animation: none; }
+  .scene .layer,
+  .scene .sprite > span { animation: none !important; }
 }
 
 /* Read by screen readers, not shown. */

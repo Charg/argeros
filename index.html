@@ -6,16 +6,26 @@
   <title>argeros.net</title>
   <link rel="stylesheet" href="assets/site.css">
   <link rel="stylesheet" href="assets/scene/scene.css">
+  <script src="assets/site.js" defer></script>
 </head>
 <body>
   <main>
-    <div class="scene" role="img" aria-label="A sunny living room: Chris at his computer with a steaming cup of coffee beside him, Grace reading on the couch, and Milk the dog on her big bed looking out the window.">
-      <img class="room" src="assets/scene/room.gif" alt="">
-      <img class="sprite chris" src="assets/scene/chris.gif" alt="">
-      <img class="sprite coffee" src="assets/scene/coffee.gif" alt="">
-      <img class="sprite grace" src="assets/scene/grace.gif" alt="">
-      <img class="sprite milk" src="assets/scene/milk.gif" alt="">
+    <!-- Where we live: the room goes dark once the sun sets there, and the clock shows our time.
+         Moving? Change the place, its time zone and its latitude and longitude. -->
+    <div class="scene" role="group"
+         aria-label="Our living room: Chris at his computer with a cup of coffee, Grace reading on the couch, and Milk the dog on her bed by the window. Tap one of us to say hi."
+         data-place="San Francisco" data-time-zone="America/Los_Angeles" data-lat="37.77" data-lon="-122.42">
+      <div class="layer room"></div>
+      <div class="layer window"></div>
+      <div class="layer plant"></div>
+      <div class="layer screen"></div>
+      <div class="layer motes"></div>
+      <button class="layer lamp-switch" type="button" aria-label="Lamp" aria-pressed="false"></button>
+      <button class="layer chris sprite" type="button" aria-label="Say hi to Chris"><span class="idle"></span><span class="react"></span></button>
+      <button class="layer grace sprite" type="button" aria-label="Say hi to Grace"><span class="idle"></span><span class="react"></span></button>
+      <button class="layer milk sprite" type="button" aria-label="Say hi to Milk"><span class="idle"></span><span class="react"></span></button>
     </div>
+    <p class="clock" hidden></p>
     <p class="sr-only">Chris, Grace &amp; Milk</p>
   </main>
 </body>
