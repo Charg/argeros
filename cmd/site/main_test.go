@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"argeros.net/internal/hosts"
 	"argeros.net/internal/mail"
 	"argeros.net/internal/store"
 )
@@ -57,6 +58,9 @@ func TestNewHandler(t *testing.T) {
 	defer func() { _ = st.Close() }()
 	if _, err := os.Stat(filepath.Join(data, store.FileName)); err != nil {
 		t.Errorf("no database in -data: %v", err)
+	}
+	if v, err := st.Version(context.Background(), "hosts"); err != nil || v != len(hosts.Migrations) {
+		t.Errorf("hosts at version %d (%v), want %d", v, err, len(hosts.Migrations))
 	}
 }
 

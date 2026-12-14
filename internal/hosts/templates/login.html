@@ -1,0 +1,6 @@
+{{define "content"}}
+<h1>Hosts</h1>
+<p>Sign in with the passkey on your phone or computer.</p>
+<button type="button" data-passkey="get" data-begin="/hosts/login/begin" data-finish="{{.Finish}}">Sign in with a passkey</button>
+<p class="status" data-status role="status" aria-live="polite"></p>
+{{end}}

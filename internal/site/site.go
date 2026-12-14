@@ -35,6 +35,25 @@ type Deps struct {
 	// BaseURL is the site's public URL (scheme and host, no trailing slash), for links that leave
 	// the site, such as in emails.
 	BaseURL *url.URL
+	// Hosts tells who is signed in: wrap a host-only handler in Hosts.RequireHost, and read the
+	// host with Hosts.Current.
+	Hosts Hosts
+}
+
+// Host is one of the people who run the site (Chris and Grace), signed in with a passkey.
+type Host struct {
+	ID    int64
+	Name  string
+	Email string
+}
+
+// Hosts is host sign-in, for apps: internal/hosts implements it.
+type Hosts interface {
+	// RequireHost lets only a signed-in host through to next, and refuses cross-origin writes. A
+	// page request without a host is sent to the sign-in page and back; any other is a 401.
+	RequireHost(next http.Handler) http.Handler
+	// Current is the host who made r, if one is signed in.
+	Current(r *http.Request) (Host, bool)
 }
 
 // App is a part of the site mounted under its own path prefix.

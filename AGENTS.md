@@ -95,7 +95,10 @@ Website for argeros.net
   implementing `site.App` (`internal/site`): a name, a path prefix of its own (`/events/`), and
   `Register`, which adds its routes, with full paths, to a mux given `site.Deps`. Mount it with one
   line in `apps()` in `cmd/site/main.go`. Shared dependencies go in `site.Deps`, nowhere else.
-  The client IP for an app is `site.ClientIP(r)` (X-Forwarded-For, trusted only from
+  Host-only pages and endpoints go through `deps.Hosts` (`internal/hosts`, passkey sign-in at
+  `/hosts/login`): wrap the handler in `deps.Hosts.RequireHost` (it also refuses cross-origin
+  POSTs) and read who it is with `deps.Hosts.Current(r)`. Never check the session cookie
+  yourself. The client IP for an app is `site.ClientIP(r)` (X-Forwarded-For, trusted only from
   `-trusted-proxies`). The security headers allow same-origin scripts, styles and images only: no
   inline scripts or styles.
 - Storage is one SQLite database, `<-data>/site.db` (`internal/store`, pure-Go `modernc.org/sqlite`).

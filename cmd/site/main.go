@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"argeros.net"
+	"argeros.net/internal/hosts"
 	"argeros.net/internal/mail"
 	"argeros.net/internal/site"
 	"argeros.net/internal/store"
@@ -84,25 +85,32 @@ func main() {
 }
 
 // apps are the apps the site mounts. Adding one is a line here.
-func apps() []site.App {
-	return []site.App{}
+func apps(h *hosts.Hosts) []site.App {
+	return []site.App{
+		h,
+	}
 }
 
 // newHandler opens the store in c.dataDir, creating it if needed, and builds the site's handler
 // on it. The caller closes the store.
 func newHandler(ctx context.Context, c config, mailer mail.Mailer, logger *slog.Logger) (http.Handler, *store.Store, error) {
+	hs, err := hosts.New(c.baseURL)
+	if err != nil {
+		return nil, nil, err
+	}
 	st, err := store.Open(ctx, c.dataDir)
 	if err != nil {
 		return nil, nil, err
 	}
 	h, err := site.New(ctx, site.Config{
 		Static: argeros.Static,
-		Apps:   apps(),
+		Apps:   apps(hs),
 		Deps: site.Deps{
 			Store:   st,
 			Mailer:  mailer,
 			Logger:  logger,
 			BaseURL: c.baseURL,
+			Hosts:   hs,
 		},
 		TrustedProxies: c.trustedProxies,
 	})
