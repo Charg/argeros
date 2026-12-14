@@ -64,7 +64,7 @@ func TestNewHandler(t *testing.T) {
 	if c.baseURL.String() != "https://argeros.net" {
 		t.Errorf("base URL %s", c.baseURL)
 	}
-	h, st, err := newHandler(context.Background(), c, nil, slog.New(slog.DiscardHandler))
+	h, st, _, err := newHandler(context.Background(), c, nil, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestEnrollHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	var log strings.Builder
-	h, st, err := newHandler(ctx, c, nil, slog.New(slog.NewJSONHandler(&log, nil)))
+	h, st, _, err := newHandler(ctx, c, nil, slog.New(slog.NewJSONHandler(&log, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}

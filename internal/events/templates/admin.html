@@ -1,6 +1,8 @@
 {{define "content"}}
 <h1>Manage events</h1>
-<p><a class="button" href="/events/admin/new">New event</a></p>
+<p class="actions"><a class="button" href="/events/admin/new">New event</a>
+<a class="button quiet" href="/events/admin/requests">Requests</a>
+<a class="button quiet" href="/events/admin/trusted">Trusted friends</a></p>
 
 <h2>Coming up</h2>
 {{- if .Upcoming}}

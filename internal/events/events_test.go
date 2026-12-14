@@ -57,6 +57,7 @@ func (f *fakeHosts) Current(r *http.Request) (site.Host, bool) {
 
 type testSite struct {
 	t       *testing.T
+	mail    *fakeMailer
 	app     *App
 	repo    *Repo
 	hosts   testHosts
@@ -76,7 +77,7 @@ var copenhagen = func() *time.Location {
 func newTestSite(t *testing.T) *testSite {
 	t.Helper()
 	st, h := newTestStore(t)
-	ts := &testSite{t: t, app: New(), repo: NewRepo(st), hosts: h, data: t.TempDir(), clock: testNow}
+	ts := &testSite{t: t, app: New(), repo: NewRepo(st), hosts: h, data: t.TempDir(), clock: testNow, mail: &fakeMailer{}}
 	ts.app.now = func() time.Time { return ts.clock }
 	fake := &fakeHosts{
 		hosts: map[string]site.Host{
@@ -91,7 +92,7 @@ func newTestSite(t *testing.T) *testSite {
 		Static: fstest.MapFS{"index.html": {Data: []byte("home")}},
 		Apps:   []site.App{ts.app},
 		Deps: site.Deps{
-			Store: st, BaseURL: base, Hosts: fake, Data: ts.data, Location: copenhagen,
+			Store: st, BaseURL: base, Hosts: fake, Data: ts.data, Location: copenhagen, Mailer: ts.mail,
 			Logger: slog.New(slog.NewTextHandler(t.Output(), nil)),
 		},
 	})

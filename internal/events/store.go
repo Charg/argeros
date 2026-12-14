@@ -38,6 +38,48 @@ CREATE TABLE events_hosts (
 	PRIMARY KEY (event_id, host_id)
 );
 CREATE INDEX events_hosts_host ON events_hosts (host_id)`,
+	// 2: friends' requests to come. A request's secrets (its confirmation token, its manage tokens)
+	// are stored as their SHA-256; an attempt's key is the SHA-256 of what it limits ("ip:...").
+	`CREATE TABLE events_requests (
+	id                 INTEGER PRIMARY KEY,
+	event_id           INTEGER NOT NULL REFERENCES events_events (id) ON DELETE CASCADE,
+	name               TEXT    NOT NULL,
+	email              TEXT    NOT NULL,
+	level              TEXT    NOT NULL CHECK (level IN ('tag_along', 'interested')),
+	public             INTEGER NOT NULL DEFAULT 0,
+	status             TEXT    NOT NULL DEFAULT 'unconfirmed'
+		CHECK (status IN ('unconfirmed', 'pending', 'approved', 'declined', 'withdrawn')),
+	confirm_hash       BLOB    UNIQUE,
+	confirm_expires_at INTEGER,
+	created_at         INTEGER NOT NULL,
+	updated_at         INTEGER NOT NULL,
+	confirmed_at       INTEGER,
+	UNIQUE (event_id, email)
+);
+CREATE INDEX events_requests_status ON events_requests (status, event_id);
+CREATE TABLE events_manage_tokens (
+	hash       BLOB    PRIMARY KEY,
+	request_id INTEGER NOT NULL REFERENCES events_requests (id) ON DELETE CASCADE,
+	created_at INTEGER NOT NULL
+);
+CREATE INDEX events_manage_tokens_request ON events_manage_tokens (request_id);
+CREATE TABLE events_attempts (
+	key BLOB    NOT NULL,
+	at  INTEGER NOT NULL
+);
+CREATE INDEX events_attempts_key ON events_attempts (key, at)`,
+	// 3: hosts' decisions on requests (decided_by is NULL for a trusted friend's automatic
+	// approval), and the trusted friends, whose tag-alongs need no host.
+	`ALTER TABLE events_requests ADD COLUMN decided_by INTEGER REFERENCES hosts_hosts (id);
+ALTER TABLE events_requests ADD COLUMN decided_at INTEGER;
+CREATE TABLE events_trusted (
+	email    TEXT    PRIMARY KEY,
+	name     TEXT    NOT NULL,
+	added_by INTEGER REFERENCES hosts_hosts (id),
+	added_at INTEGER NOT NULL
+)`,
+	// 4: when an approved tag-along was sent the morning-of reminder.
+	`ALTER TABLE events_requests ADD COLUMN reminded_at INTEGER`,
 }
 
 // Status is whether an event is still on.
@@ -79,6 +121,11 @@ type Public struct {
 
 // Cancelled reports whether the event is off.
 func (e Public) Cancelled() bool { return e.Status == Cancelled }
+
+// Open reports whether friends may still ask to come at now: the event is on and hasn't passed.
+func (e Public) Open(now time.Time) bool {
+	return !e.Cancelled() && now.Before(e.Start.Add(UpcomingGrace))
+}
 
 // Event is an event with its private meeting details, for the hosts.
 type Event struct {

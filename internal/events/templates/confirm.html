@@ -1,0 +1,9 @@
+{{define "content"}}
+<h1>Confirm</h1>
+{{- with .Event}}
+<p>{{if eq $.Request.Level "interested"}}You're interested in{{else}}You'd like to tag along to{{end}} <strong>{{.Title}}</strong>, {{.When}}{{with .VenueName}} at {{.}}{{end}}.</p>
+{{- end}}
+<form class="actions" method="post" action="/events/c/{{.Token}}">
+<button type="submit">Yes, that's me</button>
+</form>
+{{end}}

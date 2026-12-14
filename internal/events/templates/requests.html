@@ -1,0 +1,13 @@
+{{define "content"}}
+<p><a href="/events/admin">← All events</a></p>
+<h1>Requests</h1>
+<p class="lede">People who'd like to tag along to your events, newest first. Declining tells them nothing.</p>
+{{- if .Waiting}}
+<ul class="rows">
+{{- range .Waiting}}{{template "person" .}}{{end}}
+</ul>
+{{- else}}
+<p class="empty">No one is waiting for you.</p>
+{{- end}}
+<p><a href="/events/admin/trusted">Trusted friends</a></p>
+{{end}}

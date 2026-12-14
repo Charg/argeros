@@ -33,9 +33,22 @@ func (a *App) list(w http.ResponseWriter, r *http.Request) {
 		m.Image = a.absolute(imagePath(upcoming[0].Image))
 	}
 	p := listPage{Meta: m, Upcoming: a.cards(upcoming), Past: a.cards(past)}
+	var ids []int64
+	for _, list := range [][]card{p.Upcoming, p.Past} {
+		for _, c := range list {
+			ids = append(ids, c.ID)
+		}
+	}
+	turnouts, err := a.repo.Turnouts(r.Context(), ids)
+	if err != nil {
+		a.fail(w, r, "counting who's coming", err)
+		return
+	}
 	for _, list := range [][]card{p.Upcoming, p.Past} {
 		for i := range list {
 			list[i].CanEdit = m.Host != ""
+			list[i].Turnout = turnouts[list[i].ID]
+			list[i].Open = list[i].Public.Open(now)
 		}
 	}
 	a.render(w, r, http.StatusOK, "list", p)
@@ -44,6 +57,10 @@ func (a *App) list(w http.ResponseWriter, r *http.Request) {
 type eventPage struct {
 	Meta  meta
 	Event card
+	// Ask is the tag-along form's values; AskOpen shows it unfolded.
+	Ask     askForm
+	AskOpen bool
+	Errors  Invalid
 }
 
 // event is /events/{id}: one event, to share.
@@ -62,7 +79,19 @@ func (a *App) event(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, "reading an event", err)
 		return
 	}
+	a.renderEvent(w, r, http.StatusOK, e, remembered(r), nil)
+}
+
+// renderEvent shows event e's page, with the tag-along form holding f and what is wrong with it.
+func (a *App) renderEvent(w http.ResponseWriter, r *http.Request, status int, e Public, f askForm, invalid Invalid) {
+	turnouts, err := a.repo.Turnouts(r.Context(), []int64{e.ID})
+	if err != nil {
+		a.fail(w, r, "counting who's coming", err)
+		return
+	}
 	c := a.card(e)
+	c.Turnout = turnouts[e.ID]
+	c.Open = e.Open(a.now())
 	description := c.When
 	if c.VenueName != "" {
 		description += " · " + c.VenueName
@@ -77,7 +106,10 @@ func (a *App) event(w http.ResponseWriter, r *http.Request) {
 	if e.Image != "" {
 		m.Image = a.absolute(imagePath(e.Image))
 	}
-	a.render(w, r, http.StatusOK, "event", eventPage{Meta: m, Event: c})
+	a.render(w, r, status, "event", eventPage{
+		Meta: m, Event: c, Ask: f, Errors: invalid,
+		AskOpen: len(invalid) > 0 || r.URL.Query().Has("ask"),
+	})
 }
 
 // imagePath is where an event's image is served.

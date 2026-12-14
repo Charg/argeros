@@ -1,0 +1,34 @@
+{{define "content"}}
+<p><a href="/events/admin">← All events</a></p>
+<h1>Trusted friends</h1>
+<p class="lede">Shared by both of you. When a trusted friend asks to tag along and confirms their email, they're approved without waiting, and you're told.</p>
+{{- if .Trusted}}
+<ul class="rows">
+{{- range .Trusted}}
+<li>
+<strong>{{.Name}}</strong> <span class="when">{{.Email}}</span>{{with .AddedBy}}<br><span class="when">Added by {{.}}</span>{{end}}
+<form class="actions compact" method="post" action="/events/admin/trusted/remove">
+<input type="hidden" name="email" value="{{.Email}}">
+<button class="quiet" type="submit">Remove<span class="sr-only"> {{.Name}}</span></button>
+</form>
+</li>
+{{- end}}
+</ul>
+{{- else}}
+<p class="empty">No one yet.</p>
+{{- end}}
+<h2>Add someone</h2>
+<form class="editor" method="post" action="/events/admin/trusted">
+<div class="field">
+<label for="name">Name</label>
+<input id="name" name="name" value="{{.Add.Name}}" required maxlength="100"{{with .Errors.name}} aria-invalid="true" aria-describedby="name-error"{{end}}>
+{{- with .Errors.name}}<p class="error" id="name-error">{{.}}</p>{{end}}
+</div>
+<div class="field">
+<label for="email">Email</label>
+<input id="email" name="email" type="email" value="{{.Add.Email}}" required maxlength="254"{{with .Errors.email}} aria-invalid="true" aria-describedby="email-error"{{end}}>
+{{- with .Errors.email}}<p class="error" id="email-error">{{.}}</p>{{end}}
+</div>
+<div class="actions"><button type="submit">Add</button></div>
+</form>
+{{end}}
