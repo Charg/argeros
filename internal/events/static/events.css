@@ -186,6 +186,7 @@ h3 { font-size: 1.15rem; margin: 0 0 0.25rem; }
 .actions.compact { margin: 0.4rem 0 0; gap: 0.5rem; }
 .actions.compact button { padding: 0.3rem 0.8rem; font-size: 0.9rem; }
 .tag.ok { background: var(--accent); }
+.editor label.notify { font-weight: 700; }
 
 @media (prefers-reduced-motion: no-preference) {
   .card, .button, button { transition: transform 0.15s, box-shadow 0.15s; }

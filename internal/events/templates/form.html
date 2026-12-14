@@ -79,6 +79,9 @@
 </div>
 {{- end}}
 
+{{- if .Coming}}
+<label class="check notify"><input type="checkbox" name="notify" value="1"{{if .Form.Notify}} checked{{end}}> Notify {{.Coming}} {{if eq .Coming 1}}person{{else}}people{{end}}? <span class="hint">(if you change the time, venue or meeting details)</span></label>
+{{- end}}
 <div class="actions">
 <button type="submit" name="action" value="save">{{if .ID}}Save changes{{else}}Post event{{end}}</button>
 <button class="quiet" type="submit" name="action" value="preview" formnovalidate>Preview</button>

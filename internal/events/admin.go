@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"argeros.net/internal/site"
 )
 
 // formTime is how a datetime-local input reads and writes a time.
@@ -25,6 +27,8 @@ type form struct {
 	Image    string
 	ImageAlt string
 	HostIDs  []int64
+	// Notify tells the people coming about changes to the time, venue or meeting details.
+	Notify bool
 }
 
 type hostChoice struct {
@@ -44,6 +48,8 @@ type formPage struct {
 	Preview *card
 	// People are everyone who asked to come, in every state.
 	People []person
+	// Coming is how many of them are coming, to offer to notify.
+	Coming int
 }
 
 func (p formPage) Action() string {
@@ -96,7 +102,7 @@ func (a *App) editEvent(w http.ResponseWriter, r *http.Request) {
 	f := form{
 		Title: e.Title, Blurb: e.Blurb, Start: e.Start.In(a.loc).Format(formTime),
 		VenueName: e.VenueName, VenueAddress: e.VenueAddress, MeetingDetails: e.MeetingDetails,
-		Image: e.Image, ImageAlt: e.ImageAlt,
+		Image: e.Image, ImageAlt: e.ImageAlt, Notify: true,
 	}
 	if !e.End.IsZero() {
 		f.End = e.End.In(a.loc).Format(formTime)
@@ -173,6 +179,11 @@ func (a *App) renderForm(w http.ResponseWriter, r *http.Request, status int, p f
 			a.fail(w, r, "listing requests", err)
 			return
 		}
+		for _, q := range list {
+			if q.Coming() && !p.Cancelled {
+				p.Coming++
+			}
+		}
 	}
 	p.Meta = a.meta(r, title, "")
 	a.render(w, r, status, "form", p)
@@ -205,6 +216,7 @@ func (a *App) readForm(r *http.Request) (form, Invalid, error) {
 		MeetingDetails: strings.TrimSpace(r.PostFormValue("meeting_details")),
 		Capacity:       strings.TrimSpace(r.PostFormValue("capacity")),
 		ImageAlt:       strings.TrimSpace(r.PostFormValue("image_alt")),
+		Notify:         r.PostFormValue("notify") != "",
 	}
 	for _, v := range r.PostForm["hosts"] {
 		if id, err := strconv.ParseInt(v, 10, 64); err == nil {
@@ -342,13 +354,33 @@ func (a *App) saveEvent(w http.ResponseWriter, r *http.Request) {
 		a.logger.InfoContext(r.Context(), "host created an event", "host", host.Name, "event", id)
 	} else {
 		a.logger.InfoContext(r.Context(), "host edited an event", "host", host.Name, "event", id)
+		if f.Notify && !old.Cancelled() {
+			a.notifyEdit(r, old, host)
+		}
 	}
 	http.Redirect(w, r, "/events/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
+}
+
+// notifyEdit tells the people coming to old what a host's edit changed.
+func (a *App) notifyEdit(r *http.Request, old Event, host site.Host) {
+	e, err := a.repo.Get(r.Context(), old.ID)
+	if err == nil {
+		var n int
+		n, err = a.notifyChange(r.Context(), old, e, host)
+		if n > 0 {
+			a.logger.InfoContext(r.Context(), "told people of a change", "event", e.ID, "emails", n)
+		}
+	}
+	if err != nil {
+		a.logger.ErrorContext(r.Context(), "telling people of a change", "event", old.ID, "err", err)
+	}
 }
 
 type cancelPage struct {
 	Meta  meta
 	Event card
+	// Coming is how many people will be told.
+	Coming int
 }
 
 // confirmCancel asks whether to cancel event {id}.
@@ -361,7 +393,12 @@ func (a *App) confirmCancel(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/events/"+strconv.FormatInt(e.ID, 10), http.StatusSeeOther)
 		return
 	}
-	a.render(w, r, http.StatusOK, "cancel", cancelPage{Meta: a.meta(r, "Cancel "+e.Title, ""), Event: a.card(e.Public)})
+	coming, err := a.coming(r.Context(), e.ID)
+	if err != nil {
+		a.fail(w, r, "counting who's coming", err)
+		return
+	}
+	a.render(w, r, http.StatusOK, "cancel", cancelPage{Meta: a.meta(r, "Cancel "+e.Title, ""), Event: a.card(e.Public), Coming: len(coming)})
 }
 
 // cancel calls event {id} off. It stays on the site, marked cancelled.
@@ -376,5 +413,13 @@ func (a *App) cancel(w http.ResponseWriter, r *http.Request) {
 	}
 	host, _ := a.deps.Hosts.Current(r)
 	a.logger.InfoContext(r.Context(), "host cancelled an event", "host", host.Name, "event", e.ID)
+	if !e.Cancelled() {
+		e.Status = Cancelled
+		n, err := a.notifyCancel(r.Context(), e, host)
+		if err != nil {
+			a.logger.ErrorContext(r.Context(), "telling people of a cancellation", "event", e.ID, "err", err)
+		}
+		a.logger.InfoContext(r.Context(), "told people of a cancellation", "event", e.ID, "emails", n)
+	}
 	http.Redirect(w, r, "/events/admin", http.StatusSeeOther)
 }

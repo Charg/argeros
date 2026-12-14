@@ -218,9 +218,6 @@ func (a *App) changed(ctx context.Context, c Change, by site.Host) error {
 	return errors.Join(errs...)
 }
 
-// welcome tells a friend their tag-along is approved.
-func (a *App) welcome(context.Context, Event, Request, site.Host) error { return nil }
-
 // hostNotice tells host h about a new pending tag-along, or a trusted friend's automatic approval.
 func (a *App) hostNotice(e Public, q Request, h site.Host) email {
 	m := email{

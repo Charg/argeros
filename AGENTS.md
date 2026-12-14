@@ -95,6 +95,9 @@ Website for argeros.net
   implementing `site.App` (`internal/site`): a name, a path prefix of its own (`/events/`), and
   `Register`, which adds its routes, with full paths, to a mux given `site.Deps`. Mount it with one
   line in `apps()` in `cmd/site/main.go`. Shared dependencies go in `site.Deps`, nowhere else.
+  An app with background work (a ticker) implements `site.Runner`: `cmd/site` runs `Run(ctx)`
+  until shutdown and waits for it before closing the store. The site is a single replica, so
+  work that must happen once records that it has in the store (as the events reminders do).
   Host-only pages and endpoints go through `deps.Hosts` (`internal/hosts`, passkey sign-in at
   `/hosts/login`): wrap the handler in `deps.Hosts.RequireHost` (it also refuses cross-origin
   POSTs) and read who it is with `deps.Hosts.Current(r)`. Never check the session cookie
@@ -127,6 +130,10 @@ Website for argeros.net
   the event's hosts), which returns a `Change`; the handler then calls `a.changed`, the one place
   that decides which emails a change sends (host notices, the friend's approval). Declining sends
   nothing, and a friend's manage page reads a declined tag-along as pending.
+- Friends who are coming are emailed by `internal/events/notices.go`: the approval (meeting
+  details and an `invite.ics`, `METHOD:PUBLISH`, `UID` `event-<id>@<host>`), the change notice
+  the editor offers, the cancellation, and the reminder at 08:00 in `deps.Location` on the day
+  (`App.Run`, recorded in `reminded_at`). Interested people never get meeting details.
 - Emails from the events app are built as an `email` (`internal/events/mails.go`): plain text and
   HTML from the same fields. One to a friend carries their manage link and a `Why` line.
 - Apps send email through `deps.Mailer` (`internal/mail`), never SMTP directly. `SMTP_HOST` (with

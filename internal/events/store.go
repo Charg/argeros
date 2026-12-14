@@ -78,6 +78,8 @@ CREATE TABLE events_trusted (
 	added_by INTEGER REFERENCES hosts_hosts (id),
 	added_at INTEGER NOT NULL
 )`,
+	// 4: when an approved tag-along was sent the morning-of reminder.
+	`ALTER TABLE events_requests ADD COLUMN reminded_at INTEGER`,
 }
 
 // Status is whether an event is still on.

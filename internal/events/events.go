@@ -26,7 +26,10 @@ type App struct {
 	csrf *http.CrossOriginProtection
 }
 
-var _ site.Migrator = (*App)(nil)
+var (
+	_ site.Migrator = (*App)(nil)
+	_ site.Runner   = (*App)(nil)
+)
 
 // New makes the events app.
 func New() *App {
