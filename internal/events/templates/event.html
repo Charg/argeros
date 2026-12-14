@@ -1,0 +1,21 @@
+{{define "content"}}
+{{- with .Event}}
+<article class="event{{if .Cancelled}} cancelled{{end}}">
+{{- if .Cancelled}}
+<p class="banner" role="status">This event is cancelled.</p>
+{{- end}}
+<h1>{{.Title}}</h1>
+{{- if .Image}}
+<img src="/events/images/{{.Image}}" alt="{{.ImageAlt}}">
+{{- end}}
+{{template "facts" .}}
+{{- with .Blurb}}
+<p class="blurb">{{.}}</p>
+{{- end}}
+{{- if $.Meta.Host}}
+<p><a class="button" href="/events/admin/{{.ID}}">Edit</a></p>
+{{- end}}
+</article>
+{{- end}}
+<p><a href="/events/">See everything we're up to</a></p>
+{{end}}

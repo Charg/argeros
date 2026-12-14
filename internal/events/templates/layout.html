@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Meta.Title}} · argeros.net</title>
+{{- with .Meta.Description}}
+<meta name="description" content="{{.}}">
+<meta property="og:description" content="{{.}}">
+{{- end}}
+<meta property="og:title" content="{{.Meta.Title}}">
+<meta property="og:site_name" content="argeros.net">
+<meta property="og:type" content="website">
+{{- with .Meta.URL}}
+<meta property="og:url" content="{{.}}">
+{{- end}}
+{{- with .Meta.Image}}
+<meta property="og:image" content="{{.}}">
+<meta name="twitter:card" content="summary_large_image">
+{{- end}}
+<link rel="stylesheet" href="/events/static/events.css">
+</head>
+<body>
+<header class="top">
+<a class="home" href="/events/">argeros.net/events</a>
+{{- with .Meta.Host}}
+<a class="admin" href="/events/admin">Signed in as {{.}} · Manage events</a>
+{{- end}}
+</header>
+<main>
+{{template "content" .}}
+</main>
+</body>
+</html>

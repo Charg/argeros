@@ -6,7 +6,7 @@
 package events
 
 import (
-	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"time"
@@ -50,8 +50,8 @@ func (a *App) Register(mux *http.ServeMux, deps site.Deps) {
 	if deps.Location != nil {
 		a.loc = deps.Location
 	}
-	mux.HandleFunc("GET /events/{$}", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		_, _ = io.WriteString(w, "Nothing planned yet.\n")
-	})
+	static, _ := fs.Sub(staticFiles, "static")
+	mux.Handle("GET /events/static/", http.StripPrefix("/events/static/", http.FileServerFS(static)))
+	mux.HandleFunc("GET /events/{$}", a.list)
+	mux.HandleFunc("GET /events/{id}", a.event)
 }

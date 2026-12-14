@@ -1,0 +1,27 @@
+{{define "card"}}
+<article class="card{{if .Cancelled}} cancelled{{end}}">
+{{- if .Image}}
+<img src="/events/images/{{.Image}}" alt="{{.ImageAlt}}" loading="lazy">
+{{- end}}
+<div class="body">
+<h3><a href="/events/{{.ID}}">{{.Title}}</a></h3>
+{{template "facts" .}}
+{{- with .Blurb}}
+<p class="blurb">{{.}}</p>
+{{- end}}
+</div>
+</article>
+{{end}}
+
+{{define "facts"}}
+<dl class="facts">
+<dt>When</dt><dd><time datetime="{{.Datetime}}">{{.When}}</time></dd>
+{{- if .VenueName}}
+<dt>Where</dt><dd>{{.VenueName}}{{with .VenueAddress}}<br><span class="address">{{.}}</span>{{end}}</dd>
+{{- end}}
+<dt>Who</dt><dd>{{.HostNames}}</dd>
+{{- with .Capacity}}
+<dt>Room for</dt><dd>{{.}} {{if eq . 1}}person{{else}}people{{end}}</dd>
+{{- end}}
+</dl>
+{{end}}

@@ -1,0 +1,293 @@
+package events
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strconv"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"argeros.net/internal/site"
+)
+
+const origin = "https://argeros.net"
+
+// fakeHosts is site.Hosts as internal/hosts behaves: the host is whoever the test_host cookie
+// names, standing in for a session.
+type fakeHosts struct {
+	hosts map[string]site.Host
+	csrf  *http.CrossOriginProtection
+}
+
+type fakeHostKey struct{}
+
+func (f *fakeHosts) RequireHost(next http.Handler) http.Handler {
+	return f.csrf.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host, ok := f.Current(r)
+		if !ok {
+			if r.Method == http.MethodGet || r.Method == http.MethodHead {
+				http.Redirect(w, r, "/hosts/login?"+url.Values{"next": {r.URL.RequestURI()}}.Encode(), http.StatusSeeOther)
+				return
+			}
+			http.Error(w, "sign in first", http.StatusUnauthorized)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), fakeHostKey{}, host)))
+	}))
+}
+
+func (f *fakeHosts) Current(r *http.Request) (site.Host, bool) {
+	if h, ok := r.Context().Value(fakeHostKey{}).(site.Host); ok {
+		return h, true
+	}
+	c, err := r.Cookie("test_host")
+	if err != nil {
+		return site.Host{}, false
+	}
+	h, ok := f.hosts[c.Value]
+	return h, ok
+}
+
+type testSite struct {
+	t       *testing.T
+	app     *App
+	repo    *Repo
+	hosts   testHosts
+	data    string
+	handler http.Handler
+	clock   time.Time
+}
+
+var copenhagen = func() *time.Location {
+	loc, err := time.LoadLocation("Europe/Copenhagen")
+	if err != nil {
+		panic(err)
+	}
+	return loc
+}()
+
+func newTestSite(t *testing.T) *testSite {
+	t.Helper()
+	st, h := newTestStore(t)
+	ts := &testSite{t: t, app: New(), repo: NewRepo(st), hosts: h, data: t.TempDir(), clock: testNow}
+	ts.app.now = func() time.Time { return ts.clock }
+	fake := &fakeHosts{
+		hosts: map[string]site.Host{
+			"chris": {ID: h.Chris, Name: "Chris", Email: "chris@example.com"},
+			"grace": {ID: h.Grace, Name: "Grace", Email: "grace@example.com"},
+		},
+		csrf: http.NewCrossOriginProtection(),
+	}
+	base, _ := url.Parse(origin)
+	var err error
+	ts.handler, err = site.New(context.Background(), site.Config{
+		Static: fstest.MapFS{"index.html": {Data: []byte("home")}},
+		Apps:   []site.App{ts.app},
+		Deps: site.Deps{
+			Store: st, BaseURL: base, Hosts: fake, Data: ts.data, Location: copenhagen,
+			Logger: slog.New(slog.NewTextHandler(t.Output(), nil)),
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ts
+}
+
+type response struct {
+	*http.Response
+	body string
+}
+
+// get fetches target as host ("" for anyone).
+func (ts *testSite) get(host, target string) response {
+	ts.t.Helper()
+	return ts.do(host, httptest.NewRequest(http.MethodGet, origin+target, nil))
+}
+
+// do sends req as host ("" for anyone), from the site's own pages unless req says otherwise.
+func (ts *testSite) do(host string, req *http.Request) response {
+	ts.t.Helper()
+	if req.Method != http.MethodGet && req.Header.Get("Sec-Fetch-Site") == "" {
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+	}
+	if host != "" {
+		req.AddCookie(&http.Cookie{Name: "test_host", Value: host})
+	}
+	rec := httptest.NewRecorder()
+	ts.handler.ServeHTTP(rec, req)
+	res := rec.Result()
+	data, _ := io.ReadAll(res.Body)
+	return response{res, string(data)}
+}
+
+func (ts *testSite) create(d Draft) int64 {
+	ts.t.Helper()
+	id, err := ts.repo.Create(context.Background(), d, testNow)
+	if err != nil {
+		ts.t.Fatal(err)
+	}
+	return id
+}
+
+// inOrder checks that each of want appears in body, in that order.
+func inOrder(t *testing.T, body string, want ...string) {
+	t.Helper()
+	at := 0
+	for _, w := range want {
+		i := strings.Index(body[at:], w)
+		if i < 0 {
+			t.Errorf("%q missing, or out of order, in:\n%s", w, body)
+			return
+		}
+		at += i + len(w)
+	}
+}
+
+const secret = "Ring the green door, code 4471"
+
+func TestEventsPage(t *testing.T) {
+	ts := newTestSite(t)
+	h := ts.hosts
+	park := draft("Picnic in the park", testNow.Add(5*24*time.Hour), h.Chris, h.Grace)
+	park.MeetingDetails = secret
+	park.Blurb = "Bring a blanket."
+	ts.create(park)
+	bowling := draft("Bowling", time.Date(2026, 12, 17, 18, 15, 0, 0, time.UTC), h.Grace)
+	bowling.MeetingDetails = secret
+	bowling.VenueAddress = "Vesterbrogade 1"
+	ts.create(bowling)
+	off := draft("Called off", testNow.Add(24*time.Hour), h.Chris)
+	off.MeetingDetails = secret
+	offID := ts.create(off)
+	if err := ts.repo.Cancel(context.Background(), offID, testNow); err != nil {
+		t.Fatal(err)
+	}
+	past := draft("Ice skating", testNow.Add(-72*time.Hour), h.Chris)
+	past.MeetingDetails = secret
+	ts.create(past)
+
+	res := ts.get("", "/events/")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("GET /events/: %s\n%s", res.Status, res.body)
+	}
+	upcoming, recent, _ := strings.Cut(res.body, "Recently")
+	// Soonest first, in the site's zone; the cancelled event isn't among them.
+	inOrder(t, upcoming, "Picnic in the park", "Chris and Grace", "Bring a blanket.")
+	inOrder(t, upcoming, "Bowling", "Thu 17 Dec, 7:15pm", "The park", "Vesterbrogade 1", "Grace", "Picnic in the park")
+	if strings.Contains(upcoming, "Called off") {
+		t.Error("the cancelled event is upcoming")
+	}
+	if !strings.Contains(recent, "Ice skating") || !strings.Contains(res.body, "<details") {
+		t.Error("no collapsed Recently section with the past event")
+	}
+	if strings.Contains(res.body, "Nothing planned") {
+		t.Error("empty state shown with events")
+	}
+	if strings.Contains(res.body, secret) {
+		t.Error("the events page shows meeting details")
+	}
+	inOrder(t, res.body, `<meta property="og:title" content="What we&#39;re up to">`, `<meta property="og:url" content="https://argeros.net/events/">`)
+
+	if res := ts.get("", "/events"); res.StatusCode/100 != 3 || res.Header.Get("Location") != "/events/" {
+		t.Errorf("GET /events: %s %s", res.Status, res.Header.Get("Location"))
+	}
+}
+
+func TestEventsPageEmpty(t *testing.T) {
+	ts := newTestSite(t)
+	res := ts.get("", "/events/")
+	if res.StatusCode != http.StatusOK || !strings.Contains(res.body, "Nothing planned right now") {
+		t.Errorf("empty events page: %s\n%s", res.Status, res.body)
+	}
+	if strings.Contains(res.body, "Recently") {
+		t.Error("an empty Recently section")
+	}
+}
+
+func TestEventPage(t *testing.T) {
+	ts := newTestSite(t)
+	h := ts.hosts
+	d := draft("Bowling", time.Date(2026, 12, 17, 18, 15, 0, 0, time.UTC), h.Grace)
+	d.End = d.Start.Add(105 * time.Minute)
+	d.MeetingDetails = secret
+	d.Blurb = "League night."
+	d.Image, d.ImageAlt = "0123456789abcdef0123456789abcdef.jpg", "Grace mid-throw"
+	id := ts.create(d)
+	path := "/events/" + strconv.FormatInt(id, 10)
+
+	res := ts.get("", path)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("GET %s: %s", path, res.Status)
+	}
+	inOrder(t, res.body, "<h1>Bowling</h1>", `alt="Grace mid-throw"`, "Thu 17 Dec, 7:15–9pm", "Grace", "League night.")
+	for _, want := range []string{
+		`<meta property="og:title" content="Bowling">`,
+		`<meta property="og:description" content="Thu 17 Dec, 7:15–9pm · The park. League night.">`,
+		`<meta property="og:image" content="https://argeros.net/events/images/0123456789abcdef0123456789abcdef.jpg">`,
+		`<meta property="og:url" content="https://argeros.net` + path + `">`,
+	} {
+		if !strings.Contains(res.body, want) {
+			t.Errorf("no %s in:\n%s", want, res.body)
+		}
+	}
+	if strings.Contains(res.body, secret) {
+		t.Error("the event page shows meeting details")
+	}
+	if strings.Contains(res.body, "cancelled") || strings.Contains(res.body, "Edit") {
+		t.Errorf("a scheduled event's page, to anyone:\n%s", res.body)
+	}
+
+	if err := ts.repo.Cancel(context.Background(), id, testNow); err != nil {
+		t.Fatal(err)
+	}
+	res = ts.get("", path)
+	if res.StatusCode != http.StatusOK || !strings.Contains(res.body, "This event is cancelled.") {
+		t.Errorf("cancelled event's page: %s\n%s", res.Status, res.body)
+	}
+	if strings.Contains(ts.get("", "/events/").body, "Bowling") {
+		t.Error("the cancelled event is listed")
+	}
+
+	for _, missing := range []string{"/events/999", "/events/nope", "/events/-1"} {
+		if res := ts.get("", missing); res.StatusCode != http.StatusNotFound {
+			t.Errorf("GET %s: %s", missing, res.Status)
+		}
+	}
+}
+
+func TestWhen(t *testing.T) {
+	at := func(day, hour, minute int) time.Time { return time.Date(2026, 12, day, hour, minute, 0, 0, time.UTC) }
+	for _, c := range []struct {
+		start, end time.Time
+		want       string
+	}{
+		{at(17, 19, 15), time.Time{}, "Thu 17 Dec, 7:15pm"},
+		{at(17, 19, 0), time.Time{}, "Thu 17 Dec, 7pm"},
+		{at(17, 19, 15), at(17, 21, 0), "Thu 17 Dec, 7:15–9pm"},
+		{at(17, 11, 0), at(17, 14, 30), "Thu 17 Dec, 11am–2:30pm"},
+		{at(17, 20, 0), at(18, 2, 0), "Thu 17 Dec, 8pm to Fri 18 Dec, 2am"},
+	} {
+		if got := when(c.start, c.end, !c.end.IsZero()); got != c.want {
+			t.Errorf("when(%v, %v) = %q, want %q", c.start, c.end, got, c.want)
+		}
+	}
+}
+
+func TestStyles(t *testing.T) {
+	ts := newTestSite(t)
+	res := ts.get("", "/events/static/events.css")
+	if res.StatusCode != http.StatusOK || !strings.Contains(res.Header.Get("Content-Type"), "text/css") {
+		t.Errorf("events.css: %s %s", res.Status, res.Header.Get("Content-Type"))
+	}
+	if !bytes.Contains([]byte(res.body), []byte("prefers-reduced-motion")) {
+		t.Error("events.css ignores prefers-reduced-motion")
+	}
+}
