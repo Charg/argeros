@@ -183,7 +183,7 @@ func (a *App) closed(w http.ResponseWriter, r *http.Request, e Public) {
 	if e.Cancelled() {
 		line = "This event is cancelled."
 	}
-	a.message(w, r, http.StatusConflict, e.Title, &e, line)
+	a.message(w, r, http.StatusConflict, e.Name(), &e, line)
 }
 
 // badLink is the page for a confirmation or manage link that doesn't work.
@@ -275,7 +275,7 @@ func (a *App) manage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := a.now()
-	m := a.meta(r, "Your request for "+e.Title, "")
+	m := a.meta(r, "Your request for "+e.Name(), "")
 	m.URL = ""
 	a.render(w, r, http.StatusOK, "manage", managePage{
 		Meta: m, Event: a.card(e), Request: q, Token: r.PathValue("token"),

@@ -102,7 +102,7 @@ func (a *App) renderEvent(w http.ResponseWriter, r *http.Request, status int, e 
 	if e.Blurb != "" {
 		description += ". " + e.Blurb
 	}
-	m := a.meta(r, e.Title, description)
+	m := a.meta(r, e.Name(), description)
 	if e.Image != "" {
 		m.Image = a.absolute(imagePath(e.Image))
 	}

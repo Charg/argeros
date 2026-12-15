@@ -1,0 +1,2 @@
+{{/* name is an event's Name for a page: the emoji is hidden from screen readers, which read the title alone. */}}
+{{define "name"}}{{with .Emoji}}<span class="emoji" aria-hidden="true">{{.}}</span> {{end}}{{.Title}}{{end}}

@@ -123,6 +123,16 @@ type Public struct {
 	Hosts    []Host
 }
 
+// Name is the event as it is named to people: its emoji and title ("🎳 Bowling"), or its title
+// alone. Pages, link previews and emails name an event with Name (templates with the "name"
+// partial, templates/_name.html), never by putting the emoji and title together themselves.
+func (e Public) Name() string {
+	if e.Emoji == "" {
+		return e.Title
+	}
+	return e.Emoji + " " + e.Title
+}
+
 // Cancelled reports whether the event is off.
 func (e Public) Cancelled() bool { return e.Status == Cancelled }
 

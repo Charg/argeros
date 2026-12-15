@@ -137,7 +137,7 @@ func (a *App) eventFacts(e Public) []fact {
 
 // whyFriend is the line every email to a friend ends with.
 func whyFriend(e Public) string {
-	return "You got this because this address asked on argeros.net to come along to " + oneLine(e.Title) +
+	return "You got this because this address asked on argeros.net to come along to " + oneLine(e.Name()) +
 		". Use the link above to change or withdraw that; if it wasn't you, ignore this email."
 }
 
@@ -149,14 +149,14 @@ func (a *App) confirmEmail(e Public, q Request, token string) email {
 	}
 	return email{
 		To:      address(q.Name, q.Email),
-		Subject: "Confirm: " + map[Level]string{TagAlong: "tag along to ", Interested: "interested in "}[q.Level] + e.Title,
+		Subject: "Confirm: " + map[Level]string{TagAlong: "tag along to ", Interested: "interested in "}[q.Level] + e.Name(),
 		Paragraphs: []string{
 			"Hi " + q.Name + ",",
-			"Please confirm you'd like to " + what + " " + e.Title + ". Nothing happens until you do. The link works for 48 hours.",
+			"Please confirm you'd like to " + what + " " + e.Name() + ". Nothing happens until you do. The link works for 48 hours.",
 		},
 		Facts:  a.eventFacts(e),
 		Button: &emailLink{Text: "Confirm", URL: a.absolute("/events/c/" + token)},
-		Why: "You got this because this address was given on argeros.net to come along to " + oneLine(e.Title) +
+		Why: "You got this because this address was given on argeros.net to come along to " + oneLine(e.Name()) +
 			". If it wasn't you, ignore this email and nothing happens.",
 	}
 }
@@ -165,10 +165,10 @@ func (a *App) confirmEmail(e Public, q Request, token string) email {
 func (a *App) manageEmail(e Public, q Request, token string) email {
 	return email{
 		To:      address(q.Name, q.Email),
-		Subject: "Your request for " + e.Title,
+		Subject: "Your request for " + e.Name(),
 		Paragraphs: []string{
 			"Hi " + q.Name + ",",
-			"You've already asked to come to " + e.Title + ". To change or withdraw your request, use the link below.",
+			"You've already asked to come to " + e.Name() + ". To change or withdraw your request, use the link below.",
 		},
 		Facts:  a.eventFacts(e),
 		Manage: a.absolute("/events/r/" + token),

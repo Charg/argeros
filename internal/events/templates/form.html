@@ -1,6 +1,6 @@
 {{define "content"}}
 <p><a href="/events/admin">← All events</a></p>
-<h1>{{if .ID}}Edit {{.Form.Title}}{{else}}New event{{end}}</h1>
+<h1>{{if .ID}}Edit {{template "name" .Form}}{{else}}New event{{end}}</h1>
 {{- if .Cancelled}}
 <p class="banner" role="status">This event is cancelled.</p>
 {{- end}}

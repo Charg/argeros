@@ -195,7 +195,7 @@ func (a *App) renderForm(w http.ResponseWriter, r *http.Request, status int, p f
 	}
 	title := "New event"
 	if p.ID != 0 {
-		title = "Edit " + p.Form.Title
+		title = "Edit " + Public{Title: p.Form.Title, Emoji: p.Form.Emoji}.Name()
 		list, err := a.repo.Requests(r.Context(), p.ID)
 		if err != nil {
 			a.fail(w, r, "listing requests", err)
@@ -429,7 +429,7 @@ func (a *App) confirmCancel(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, "counting who's coming", err)
 		return
 	}
-	a.render(w, r, http.StatusOK, "cancel", cancelPage{Meta: a.meta(r, "Cancel "+e.Title, ""), Event: a.card(e.Public), Coming: len(coming)})
+	a.render(w, r, http.StatusOK, "cancel", cancelPage{Meta: a.meta(r, "Cancel "+e.Name(), ""), Event: a.card(e.Public), Coming: len(coming)})
 }
 
 // cancel calls event {id} off. It stays on the site, marked cancelled.

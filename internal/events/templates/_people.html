@@ -2,7 +2,7 @@
 <li>
 <strong>{{.Name}}</strong> <span class="when">{{.Email}}</span>{{if .Trusted}} <span class="tag ok">Trusted</span>{{end}}
 {{- with .Event}}
-<br><a href="/events/admin/{{.ID}}#people">{{.Title}}</a> · <span class="when">{{.When}}</span>
+<br><a href="/events/admin/{{.ID}}#people">{{template "name" .}}</a> · <span class="when">{{.When}}</span>
 {{- end}}
 <br><span class="when">{{.Words}}{{if .Public}} · shows their initial{{end}}</span>
 {{- if and .CanAct .Live}}

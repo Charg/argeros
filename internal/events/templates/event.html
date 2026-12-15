@@ -4,7 +4,7 @@
 {{- if .Cancelled}}
 <p class="banner" role="status">This event is cancelled.</p>
 {{- end}}
-<h1>{{.Title}}</h1>
+<h1>{{template "name" .}}</h1>
 {{- if .Image}}
 <img src="/events/images/{{.Image}}" alt="{{.ImageAlt}}">
 {{- end}}

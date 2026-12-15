@@ -49,7 +49,7 @@ func (a *App) calendar(e Event, now time.Time) []byte {
 	if !e.End.IsZero() {
 		line("DTEND:" + stamp(e.End))
 	}
-	line("SUMMARY:" + icsText(e.Title))
+	line("SUMMARY:" + icsText(e.Name()))
 	if where := venue(e.Public); where != "" {
 		line("LOCATION:" + icsText(where))
 	}
@@ -151,10 +151,10 @@ func (a *App) welcome(ctx context.Context, e Event, q Request, by site.Host) err
 	if by.Name != "" {
 		who = by.Name + " says you're"
 	}
-	m.Subject = "You're tagging along to " + e.Title
+	m.Subject = "You're tagging along to " + e.Name()
 	m.Paragraphs = []string{
 		"Hi " + q.Name + ",",
-		who + " tagging along to " + e.Title + "! Here are the details. The invite attached adds it to your calendar.",
+		who + " tagging along to " + e.Name() + "! Here are the details. The invite attached adds it to your calendar.",
 	}
 	m.Facts = a.detailFacts(e)
 	m.Attachments = []mail.Attachment{a.invite(e)}
@@ -215,7 +215,7 @@ func (a *App) notifyChange(ctx context.Context, old, e Event, by site.Host) (int
 			return sent, err
 		}
 		m.ReplyTo = replyTo
-		m.Subject = "Changed: " + e.Title
+		m.Subject = "Changed: " + e.Name()
 		said := what
 		if q.Level == TagAlong {
 			m.Facts = a.detailFacts(e)
@@ -227,7 +227,7 @@ func (a *App) notifyChange(ctx context.Context, old, e Event, by site.Host) (int
 			}
 			m.Facts = a.eventFacts(e.Public)
 		}
-		m.Paragraphs = []string{"Hi " + q.Name + ",", "The " + joinAnd(said) + " of " + e.Title + " changed. Here's how it stands now."}
+		m.Paragraphs = []string{"Hi " + q.Name + ",", "The " + joinAnd(said) + " of " + e.Name() + " changed. Here's how it stands now."}
 		if err := a.send(ctx, m); err != nil {
 			errs = append(errs, err)
 			continue
@@ -273,8 +273,8 @@ func (a *App) notifyCancel(ctx context.Context, e Event, by site.Host) (int, err
 			return sent, err
 		}
 		m.ReplyTo = replyTo
-		m.Subject = "Cancelled: " + e.Title
-		m.Paragraphs = []string{"Hi " + q.Name + ",", "Sorry: " + e.Title + " is cancelled."}
+		m.Subject = "Cancelled: " + e.Name()
+		m.Paragraphs = []string{"Hi " + q.Name + ",", "Sorry: " + e.Name() + " is cancelled."}
 		m.Facts = a.eventFacts(e.Public)
 		if q.Level == TagAlong {
 			m.Attachments = []mail.Attachment{a.invite(e)} // STATUS:CANCELLED takes it off their calendar
@@ -345,8 +345,8 @@ func (a *App) remindOne(ctx context.Context, q Request) error {
 	if m.ReplyTo, err = a.replyTo(ctx, e.Public, site.Host{}); err != nil {
 		return err
 	}
-	m.Subject = "Today: " + e.Title
-	m.Paragraphs = []string{"Hi " + q.Name + ",", "See you later! You're tagging along to " + e.Title + " today."}
+	m.Subject = "Today: " + e.Name()
+	m.Paragraphs = []string{"Hi " + q.Name + ",", "See you later! You're tagging along to " + e.Name() + " today."}
 	m.Facts = a.detailFacts(e)
 	if err := a.send(ctx, m); err != nil {
 		return err
