@@ -81,6 +81,13 @@ Website for argeros.net
   sheets with CSS animations. `index.html` needs an element per layer, in the order `cmd/scene`
   lists them. Never edit these files by hand: change the drawing code and rerun `just scene`;
   `go test ./...` fails while they are stale.
+- `cmd/scene` also draws the events pages' pixel art (`cmd/scene/props.go`, `props`) into
+  `internal/events/static/pixel/`: `<name>.png` and `<name>-night.png` per prop (`date`, `pin`,
+  `board`), and `pixel.css`, which gives each a `.px-<name>` class (`--w`/`--h` in art pixels;
+  the date tile's month and day areas as `--head-*`/`--body-*`) to put beside `.px` (sized by
+  `--px`, 3px by default) and switches to the night PNGs under `prefers-color-scheme: dark`: the
+  events pages follow the visitor's OS, not sunset. Same rule: never edit them by hand, rerun
+  `just scene` (check the art with `just scene -props-preview .scratch/props.png`).
 - `assets/site.js` switches the scene to night when the sun has set where we live and shows our
   local time. Where that is lives in the `data-` attributes on `.scene` in `index.html` (place,
   time zone, latitude, longitude). `?time=day` or `?time=night` forces one.
