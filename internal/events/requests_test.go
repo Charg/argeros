@@ -198,6 +198,44 @@ func TestAskConfirmManage(t *testing.T) {
 	}
 }
 
+// The tag-along form: two choice tiles, each a label around its own radio, one send button,
+// and the privacy line as the email's hint.
+func TestTagAlongForm(t *testing.T) {
+	ts := newTestSite(t)
+	id := ts.create(draft("Bowling", testNow.Add(72*time.Hour), ts.hosts.Grace))
+	body := ts.get("", "/events/"+strconv.FormatInt(id, 10)+"?ask").body
+	_, form, _ := strings.Cut(body, `<form class="editor ask-form"`)
+	form, _, _ = strings.Cut(form, "</form>")
+	inOrder(t, body, `<details class="ask" id="tag-along" open>`, `<summary class="button">Tag along</summary>`)
+	inOrder(t, form, "<legend>",
+		`<label class="choice"><input type="radio" name="level" value="tag_along" checked>`, "I'd like to come", "</label>",
+		`<label class="choice"><input type="radio" name="level" value="interested">`, "Keep me posted", "</label>",
+		`aria-describedby="email-hint"`, `id="email-hint">Only Chris and Grace see your name and email.`)
+	if n := strings.Count(form, `type="submit"`); n != 1 || !strings.Contains(form, ">Ask to come</button>") {
+		t.Errorf("%d submit buttons, want one Ask to come:\n%s", n, form)
+	}
+
+	// The full-width rule is for text-like inputs only, never radios.
+	css, err := staticFiles.ReadFile("static/events.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(\.editor input[^{]*)\{[^}]*width: 100%`).FindSubmatch(css)
+	if m == nil {
+		t.Fatal("no full-width input rule in events.css")
+	}
+	if sel := string(m[1]); strings.Contains(sel, "radio") || strings.Contains(sel, "checkbox") || !strings.Contains(sel, "[type=email]") {
+		t.Errorf("the full-width input rule's selector: %s", sel)
+	}
+
+	// A refused ask shows the form again, open, with the email's hint and error.
+	res := ts.ask(id, asking("Sam", "not an email", TagAlong, false), "")
+	if res.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("a bad email: %s", res.Status)
+	}
+	inOrder(t, res.body, `id="tag-along" open`, `aria-describedby="email-hint email-error" aria-invalid="true"`, `id="email-error"`)
+}
+
 func TestInitials(t *testing.T) {
 	ts := newTestSite(t)
 	id := ts.create(draft("Bowling", testNow.Add(72*time.Hour), ts.hosts.Grace))
