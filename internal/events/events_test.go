@@ -181,15 +181,16 @@ func TestEventsPage(t *testing.T) {
 	}
 	upcoming, recent, _ := strings.Cut(res.body, "Recently")
 	// Soonest first, in the site's zone; the cancelled event isn't among them.
-	inOrder(t, upcoming, "Picnic in the park", "Chris and Grace", "Bring a blanket.")
-	inOrder(t, upcoming, "Bowling", "Thu 17 Dec, 7:15pm", "The park", "Vesterbrogade 1", "Grace", "Picnic in the park")
+	// The soonest is the hero, the rest on the timeline.
+	inOrder(t, upcoming, `class="hero`, "Bowling", "Thursday · 7:15pm", "in 3 days", "The park", "Vesterbrogade 1", "Grace",
+		`class="timeline"`, "Picnic in the park", "Chris and Grace")
 	if strings.Contains(upcoming, "Called off") {
 		t.Error("the cancelled event is upcoming")
 	}
 	if !strings.Contains(recent, "Ice skating") || !strings.Contains(res.body, "<details") {
 		t.Error("no collapsed Recently section with the past event")
 	}
-	if strings.Contains(res.body, "Nothing planned") {
+	if strings.Contains(res.body, "Nothing pinned up") {
 		t.Error("empty state shown with events")
 	}
 	if strings.Contains(res.body, secret) {
@@ -202,11 +203,55 @@ func TestEventsPage(t *testing.T) {
 	}
 }
 
+// The soonest event is the hero, with its date tile and countdown; the rest go under their
+// months, in order, the year shown only when it isn't this one.
+func TestEventsPageHeroAndTimeline(t *testing.T) {
+	ts := newTestSite(t)
+	h := ts.hosts
+	ts.create(draft("New year walk", time.Date(2027, 1, 8, 10, 0, 0, 0, copenhagen), h.Chris))
+	ts.create(draft("Bowling", time.Date(2026, 12, 17, 19, 15, 0, 0, copenhagen), h.Grace))
+	ts.create(draft("Choir", time.Date(2026, 12, 20, 16, 0, 0, 0, copenhagen), h.Chris))
+
+	body := ts.get("", "/events/").body
+	inOrder(t, body,
+		`class="hero`, `class="tile-month">DEC<`, `class="tile-day">17<`, "Thursday", "Bowling", "in 3 days",
+		`<h3 id="month-`, ">December<", ">DEC<", ">20<", "Sun", "Choir",
+		">January 2027<", "New year walk")
+	if strings.Count(body, `<article class="hero`) != 1 || strings.Count(body, `<li class="row`) != 2 {
+		t.Errorf("want one hero and two rows:\n%s", body)
+	}
+}
+
+func TestCountdown(t *testing.T) {
+	now := time.Date(2026, 12, 14, 19, 0, 0, 0, copenhagen)
+	for _, c := range []struct {
+		start time.Time
+		want  string
+	}{
+		{time.Date(2026, 12, 14, 23, 30, 0, 0, copenhagen), "today"},
+		{time.Date(2026, 12, 14, 9, 0, 0, 0, copenhagen), "today"},
+		// Ten past midnight in Copenhagen is still the 14th in UTC.
+		{time.Date(2026, 12, 15, 0, 10, 0, 0, copenhagen), "tomorrow"},
+		{time.Date(2026, 12, 17, 18, 0, 0, 0, copenhagen), "in 3 days"},
+		{time.Date(2026, 12, 27, 18, 0, 0, 0, copenhagen), "in 13 days"},
+		{time.Date(2026, 12, 28, 18, 0, 0, 0, copenhagen), "in 2 weeks"},
+		{time.Date(2027, 1, 4, 18, 0, 0, 0, copenhagen), "in 3 weeks"},
+		{time.Date(2027, 3, 14, 18, 0, 0, 0, copenhagen), "in 3 months"},
+	} {
+		if got := countdown(c.start, now.In(time.UTC)); got != c.want {
+			t.Errorf("countdown to %s: %q, want %q", c.start, got, c.want)
+		}
+	}
+}
+
 func TestEventsPageEmpty(t *testing.T) {
 	ts := newTestSite(t)
 	res := ts.get("", "/events/")
-	if res.StatusCode != http.StatusOK || !strings.Contains(res.body, "Nothing planned right now") {
+	if res.StatusCode != http.StatusOK || !strings.Contains(res.body, "Nothing pinned up right now") {
 		t.Errorf("empty events page: %s\n%s", res.Status, res.body)
+	}
+	if strings.Contains(res.body, `class="hero`) {
+		t.Error("a hero with nothing coming up")
 	}
 	if strings.Contains(res.body, "Recently") {
 		t.Error("an empty Recently section")

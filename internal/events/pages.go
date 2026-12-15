@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"io/fs"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -57,15 +58,93 @@ type card struct {
 	Turnout Turnout
 	// Open shows a Tag along button.
 	Open bool
+
+	// The date tile and the timeline, in the site's zone: "DEC", "17", "Thursday", "Thu".
+	Month, Day, Weekday, Wkday string
+	// Clock is the time of day: "7:15pm", "7–9pm".
+	Clock string
+	// Countdown is how long until it starts, from now: "today", "in 3 days".
+	Countdown string
 }
 
 func (a *App) card(e Public) card {
+	start, end := e.Start.In(a.loc), e.End.In(a.loc)
 	return card{
 		Public:    e,
-		When:      when(e.Start.In(a.loc), e.End.In(a.loc), !e.End.IsZero()),
+		When:      when(start, end, !e.End.IsZero()),
 		Datetime:  e.Start.Format(time.RFC3339),
 		HostNames: hostNames(e.Hosts),
+		Month:     strings.ToUpper(start.Format("Jan")),
+		Day:       start.Format("2"),
+		Weekday:   start.Format("Monday"),
+		Wkday:     start.Format("Mon"),
+		Clock:     clockRange(start, end, !e.End.IsZero()),
+		Countdown: countdown(start, a.now().In(a.loc)),
 	}
+}
+
+// RoomLeft is how many more can tag along in words ("2 spots left", "Full"), or "" with no limit.
+func (c card) RoomLeft() string {
+	if c.Capacity == 0 {
+		return ""
+	}
+	switch left := c.Capacity - c.Turnout.TagAlong; {
+	case left <= 0:
+		return "Full"
+	case left == 1:
+		return "1 spot left"
+	default:
+		return strconv.Itoa(left) + " spots left"
+	}
+}
+
+// countdown is how long from now until start in words, by calendar days in start's zone:
+// "today", "tomorrow", "in 3 days", "in 2 weeks", "in 3 months".
+func countdown(start, now time.Time) string {
+	now = now.In(start.Location())
+	day := func(t time.Time) time.Time {
+		y, m, d := t.Date()
+		return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	}
+	days := int(day(start).Sub(day(now)).Hours() / 24)
+	switch {
+	case days <= 0:
+		return "today"
+	case days == 1:
+		return "tomorrow"
+	case days < 14:
+		return "in " + strconv.Itoa(days) + " days"
+	case days < 60:
+		return "in " + strconv.Itoa(days/7) + " weeks"
+	default:
+		return "in " + strconv.Itoa(days/30) + " months"
+	}
+}
+
+// month is a timeline's month: its name ("January 2027", or "December" in this year) and its
+// events.
+type month struct {
+	Name   string
+	Events []card
+}
+
+// byMonth groups cards, in order, under the months they start in (in the site's zone), naming
+// each month with its year only when that isn't now's year.
+func (a *App) byMonth(cards []card) []month {
+	var out []month
+	thisYear := a.now().In(a.loc).Year()
+	for _, c := range cards {
+		start := c.Start.In(a.loc)
+		name := start.Format("January")
+		if start.Year() != thisYear {
+			name = start.Format("January 2006")
+		}
+		if len(out) == 0 || out[len(out)-1].Name != name {
+			out = append(out, month{Name: name})
+		}
+		out[len(out)-1].Events = append(out[len(out)-1].Events, c)
+	}
+	return out
 }
 
 func (a *App) cards(list []Public) []card {
@@ -78,17 +157,28 @@ func (a *App) cards(list []Public) []card {
 
 // when is an event's time in words: "Thu 17 Dec, 7:15pm", "Thu 17 Dec, 7–9pm".
 func when(start, end time.Time, hasEnd bool) string {
-	s := start.Format("Mon 2 Jan, ") + clock(start)
-	if !hasEnd {
-		return s
+	if hasEnd && !sameDay(start, end) {
+		return start.Format("Mon 2 Jan, ") + clock(start) + " to " + end.Format("Mon 2 Jan, ") + clock(end)
 	}
-	if y, m, d := start.Date(); end.Year() == y && end.Month() == m && end.Day() == d {
-		if start.Format("pm") == end.Format("pm") {
-			return start.Format("Mon 2 Jan, ") + strings.TrimSuffix(clock(start), start.Format("pm")) + "–" + clock(end)
-		}
-		return s + "–" + clock(end)
+	return start.Format("Mon 2 Jan, ") + clockRange(start, end, hasEnd)
+}
+
+// clockRange is an event's time of day: "7:15pm", "7–9pm", "11am–2pm"; an event that ends on
+// another day shows its start alone.
+func clockRange(start, end time.Time, hasEnd bool) string {
+	if !hasEnd || !sameDay(start, end) {
+		return clock(start)
 	}
-	return s + " to " + end.Format("Mon 2 Jan, ") + clock(end)
+	if start.Format("pm") == end.Format("pm") {
+		return strings.TrimSuffix(clock(start), start.Format("pm")) + "–" + clock(end)
+	}
+	return clock(start) + "–" + clock(end)
+}
+
+func sameDay(a, b time.Time) bool {
+	ay, am, ad := a.Date()
+	by, bm, bd := b.Date()
+	return ay == by && am == bm && ad == bd
 }
 
 // clock is a time of day: "7pm", "7:15pm".

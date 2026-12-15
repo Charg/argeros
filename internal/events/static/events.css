@@ -58,8 +58,108 @@ h2 { font-size: 1.2rem; margin: 1.5rem 0 0.75rem; }
 h3 { font-size: 1.15rem; margin: 0 0 0.25rem; }
 .emoji { display: inline-block; margin-right: 0.1em; text-decoration: none; }
 .lede { margin-top: 0; opacity: 0.85; }
-.empty { padding: 1.5rem 1rem; border: 2px dashed var(--line); border-radius: 12px; text-align: center; }
 
+/* The events page: a paper calendar pinned up in the room. */
+.board {
+  display: block;
+  margin: 0.5rem auto 0;
+  max-width: 100%;
+}
+@media (max-width: 24rem) { .board { --px: 2px; } }
+.empty {
+  padding: 1.5rem 1rem;
+  border: 2px dashed var(--line);
+  border-radius: 12px;
+  text-align: center;
+}
+
+/* The date tile: a pixel calendar page, its month and day laid over the art in HTML. */
+.tile {
+  position: relative;
+  display: block;
+  flex: none;
+  font-weight: 800;
+  line-height: 1;
+  text-align: center;
+}
+.tile span {
+  position: absolute;
+  display: grid;
+  place-items: center;
+}
+.tile-month {
+  left: calc(var(--head-x) * var(--px, 3px));
+  top: calc(var(--head-y) * var(--px, 3px));
+  width: calc(var(--head-w) * var(--px, 3px));
+  height: calc(var(--head-h) * var(--px, 3px));
+  font-size: calc(var(--head-h) * var(--px, 3px) * 0.75);
+  letter-spacing: 0.08em;
+  color: #fff6e6;
+}
+.tile-day {
+  left: calc(var(--body-x) * var(--px, 3px));
+  top: calc(var(--body-y) * var(--px, 3px));
+  width: calc(var(--body-w) * var(--px, 3px));
+  height: calc(var(--body-h) * var(--px, 3px));
+  font-size: calc(var(--body-h) * var(--px, 3px) * 0.9);
+  color: #4a3426;
+}
+.tile.big, .hero .tile { --px: 4px; }
+.tile.small, .row .tile { --px: 2px; }
+.weekday { display: block; margin: 0.25rem 0 0; font-size: 0.85rem; font-weight: 700; text-align: center; opacity: 0.8; }
+
+/* The next event, big, straight on the page. */
+.hero { margin: 1rem 0 2rem; }
+.hero-head { display: flex; gap: 1.25rem; align-items: flex-start; }
+.hero-date { flex: none; }
+.hero-text { min-width: 0; }
+.kicker {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.hero-title { font-size: clamp(1.6rem, 6vw, 2.2rem); line-height: 1.15; margin: 0.15rem 0 0.35rem; }
+.hero-title a, .row h4 a { color: inherit; text-decoration: none; }
+.hero-title a:hover, .row h4 a:hover { text-decoration: underline; }
+.when-line { margin: 0 0 0.35rem; font-weight: 700; }
+.countdown { color: var(--accent); }
+.meta { list-style: none; margin: 0; padding: 0; }
+.meta li { margin: 0.1rem 0; }
+.band {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 18rem;
+  object-fit: cover;
+  border-radius: 14px;
+  margin: 1.25rem 0 0.75rem;
+}
+.hero-actions, .row-actions { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; }
+.hero-actions { margin: 1rem 0 0; }
+@media (max-width: 26rem) {
+  .hero-head { gap: 0.9rem; }
+  .hero .tile { --px: 3px; }
+}
+
+/* The rest, by month: date tile, then the facts. No boxes. */
+.month { border-top: 1px solid var(--line); padding-top: 0.25rem; }
+.month h3 { font-size: 1.05rem; margin: 0.75rem 0 0.5rem; letter-spacing: 0.02em; }
+.timeline { list-style: none; margin: 0 0 1rem; padding: 0; }
+.row { display: flex; gap: 1rem; align-items: flex-start; padding: 0.6rem 0; }
+.row-date { flex: none; }
+.row-text { min-width: 0; }
+.row h4 { font-size: 1.1rem; margin: 0; }
+.row-facts { margin: 0.1rem 0 0; font-size: 0.95rem; opacity: 0.9; }
+.row .turnout { margin-top: 0.35rem; }
+.row .initial { width: 1.6rem; height: 1.6rem; font-size: 0.85rem; border-radius: 6px; }
+.row-actions { margin: 0.3rem 0 0; font-size: 0.95rem; }
+.quiet-link { font-weight: 700; }
+.edit { font-size: 0.9rem; }
+
+/* The compact card: the manage page and the editor's preview. */
 .card {
   background: var(--card);
   border: 1px solid var(--line);
@@ -90,8 +190,8 @@ h3 { font-size: 1.15rem; margin: 0 0 0.25rem; }
 .address { opacity: 0.85; font-size: 0.95rem; }
 .blurb { white-space: pre-line; margin: 0.5rem 0 0; }
 
-.cancelled .body, .cancelled h1 { opacity: 0.75; }
-.cancelled h3, .cancelled h1 { text-decoration: line-through; }
+.cancelled .body, .cancelled h1, .cancelled .hero-text, .cancelled .row-text { opacity: 0.75; }
+.cancelled h3, .cancelled h1, .cancelled h4 { text-decoration: line-through; }
 .banner {
   margin: 0.5rem 0;
   padding: 0.6rem 0.9rem;
@@ -101,9 +201,10 @@ h3 { font-size: 1.15rem; margin: 0 0 0.25rem; }
   font-weight: 700;
 }
 
+.recently { margin-top: 1.5rem; border-top: 1px solid var(--line); }
 .recently summary { cursor: pointer; }
 .recently summary h2 { display: inline; }
-.recently .card { opacity: 0.85; }
+.recently .timeline { opacity: 0.7; }
 
 .button, button {
   display: inline-block;
@@ -118,7 +219,7 @@ h3 { font-size: 1.15rem; margin: 0 0 0.25rem; }
 }
 .button.quiet, button.quiet { background: transparent; color: var(--accent); }
 
-.edit { margin: 0.5rem 0 0; font-size: 0.9rem; }
+.card .edit { display: block; margin: 0.5rem 0 0; }
 
 .sr-only {
   position: absolute;
