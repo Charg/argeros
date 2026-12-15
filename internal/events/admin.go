@@ -17,7 +17,9 @@ const formTime = "2006-01-02T15:04"
 
 // form is the event editor's fields, as the host typed them.
 type form struct {
-	Title, Blurb   string
+	Title, Blurb string
+	// Emoji is the chosen quick pick, or the emoji typed in, which wins.
+	Emoji          string
 	Start, End     string
 	VenueName      string
 	VenueAddress   string
@@ -50,6 +52,31 @@ type formPage struct {
 	People []person
 	// Coming is how many of them are coming, to offer to notify.
 	Coming int
+}
+
+// emojiPicks are the editor's quick picks for an event's emoji.
+var emojiPicks = []string{"🎳", "🍜", "🍕", "🎬", "🥾", "🍻", "🎲", "🎂", "🎨", "🎤", "🏖️", "🎉"}
+
+type emojiPick struct {
+	Emoji   string
+	Checked bool
+}
+
+// EmojiPicks are the quick picks, with the form's emoji chosen.
+func (p formPage) EmojiPicks() []emojiPick {
+	picks := make([]emojiPick, len(emojiPicks))
+	for i, e := range emojiPicks {
+		picks[i] = emojiPick{Emoji: e, Checked: e == p.Form.Emoji}
+	}
+	return picks
+}
+
+// OtherEmoji is the form's emoji when it isn't a quick pick, for the field to type one in.
+func (p formPage) OtherEmoji() string {
+	if slices.Contains(emojiPicks, p.Form.Emoji) {
+		return ""
+	}
+	return p.Form.Emoji
 }
 
 func (p formPage) Action() string {
@@ -100,7 +127,7 @@ func (a *App) editEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f := form{
-		Title: e.Title, Blurb: e.Blurb, Start: e.Start.In(a.loc).Format(formTime),
+		Title: e.Title, Emoji: e.Emoji, Blurb: e.Blurb, Start: e.Start.In(a.loc).Format(formTime),
 		VenueName: e.VenueName, VenueAddress: e.VenueAddress, MeetingDetails: e.MeetingDetails,
 		Image: e.Image, ImageAlt: e.ImageAlt, Notify: true,
 	}
@@ -152,7 +179,7 @@ func (a *App) renderForm(w http.ResponseWriter, r *http.Request, status int, p f
 	}
 	if d != nil && !d.Start.IsZero() {
 		pub := Public{
-			ID: p.ID, Title: d.Title, Blurb: d.Blurb, Start: d.Start, End: d.End, VenueName: d.VenueName,
+			ID: p.ID, Title: d.Title, Emoji: d.Emoji, Blurb: d.Blurb, Start: d.Start, End: d.End, VenueName: d.VenueName,
 			VenueAddress: d.VenueAddress, Image: d.Image, ImageAlt: d.ImageAlt, Capacity: d.Capacity, Status: Scheduled,
 		}
 		if p.Cancelled {
@@ -218,6 +245,10 @@ func (a *App) readForm(r *http.Request) (form, Invalid, error) {
 		ImageAlt:       strings.TrimSpace(r.PostFormValue("image_alt")),
 		Notify:         r.PostFormValue("notify") != "",
 	}
+	// The emoji typed in wins over a quick pick.
+	if f.Emoji = strings.TrimSpace(r.PostFormValue("emoji")); f.Emoji == "" {
+		f.Emoji = r.PostFormValue("emoji_pick")
+	}
 	for _, v := range r.PostForm["hosts"] {
 		if id, err := strconv.ParseInt(v, 10, 64); err == nil {
 			f.HostIDs = append(f.HostIDs, id)
@@ -260,7 +291,7 @@ func upperFirst(s string) string {
 func (a *App) parseForm(f form, hosts []Host) (Draft, error) {
 	invalid := Invalid{}
 	d := Draft{
-		Title: f.Title, Blurb: f.Blurb, VenueName: f.VenueName, VenueAddress: f.VenueAddress,
+		Title: f.Title, Emoji: f.Emoji, Blurb: f.Blurb, VenueName: f.VenueName, VenueAddress: f.VenueAddress,
 		MeetingDetails: f.MeetingDetails, Image: f.Image, ImageAlt: f.ImageAlt,
 	}
 	var err error

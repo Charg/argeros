@@ -64,6 +64,7 @@ func TestCreateAndGet(t *testing.T) {
 	ctx := context.Background()
 	d := Draft{
 		Title:          "Bowling",
+		Emoji:          " 🎳 ",
 		Blurb:          "Grace's league night.",
 		Start:          time.Date(2026, 12, 17, 19, 15, 0, 0, time.UTC),
 		End:            time.Date(2026, 12, 17, 21, 0, 0, 0, time.UTC),
@@ -81,7 +82,7 @@ func TestCreateAndGet(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := Event{
-		ID: id, Title: d.Title, Blurb: d.Blurb, Start: d.Start, End: d.End, VenueName: d.VenueName,
+		ID: id, Title: d.Title, Emoji: "🎳", Blurb: d.Blurb, Start: d.Start, End: d.End, VenueName: d.VenueName,
 		VenueAddress: d.VenueAddress, Image: d.Image, ImageAlt: d.ImageAlt, Capacity: 6, Status: Scheduled,
 		Hosts:          []Host{{h.Chris, "Chris"}, {h.Grace, "Grace"}},
 		MeetingDetails: d.MeetingDetails,
@@ -98,16 +99,58 @@ func TestCreateAndGet(t *testing.T) {
 	}
 
 	// Update replaces the details and the hosts.
-	d.Title, d.HostIDs, d.End, d.Capacity = "Bowling!", []int64{h.Chris}, time.Time{}, 0
+	d.Title, d.Emoji, d.HostIDs, d.End, d.Capacity = "Bowling!", "👩‍🍳", []int64{h.Chris}, time.Time{}, 0
 	if err := r.Update(ctx, id, d, testNow); err != nil {
 		t.Fatal(err)
 	}
 	got, _ = r.Get(ctx, id)
-	if got.Title != "Bowling!" || !got.End.IsZero() || got.Capacity != 0 || !reflect.DeepEqual(got.Hosts, []Host{{h.Chris, "Chris"}}) {
+	if got.Title != "Bowling!" || got.Emoji != "👩‍🍳" || !got.End.IsZero() || got.Capacity != 0 || !reflect.DeepEqual(got.Hosts, []Host{{h.Chris, "Chris"}}) {
 		t.Errorf("updated: %+v", got)
 	}
 	if err := r.Update(ctx, id+1, d, testNow); !errors.Is(err, ErrNotFound) {
 		t.Errorf("updating a missing event: %v", err)
+	}
+}
+
+// Events from before migration 5 read as having no emoji.
+func TestOldEventsHaveNoEmoji(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if err := st.Migrate(ctx, "hosts", (*hosts.Hosts)(nil).Migrations()); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Migrate(ctx, "events", migrations[:4]); err != nil {
+		t.Fatal(err)
+	}
+	var id int64
+	if err := st.QueryRowContext(ctx, `INSERT INTO events_events (title, starts_at, created_at, updated_at)
+VALUES ('Park', 0, 0, 0) RETURNING id`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Migrate(ctx, "events", migrations); err != nil {
+		t.Fatal(err)
+	}
+	e, err := NewRepo(st).GetPublic(ctx, id)
+	if err != nil || e.Title != "Park" || e.Emoji != "" {
+		t.Errorf("old event: %+v, %v", e, err)
+	}
+}
+
+func TestDraftEmoji(t *testing.T) {
+	for emoji, ok := range map[string]bool{
+		"": true, " ": true, "🎳": true, "🏖️": true, "👩‍🍳": true, "👍🏽": true, " 🎉 ": true,
+		":)": false, "ab": false, "🎳🎳": false, "🎳 x": false,
+	} {
+		d := Draft{Title: "x", Emoji: emoji, Start: testNow, HostIDs: []int64{1}}
+		err := d.Validate()
+		var invalid Invalid
+		if ok && err != nil || !ok && (!errors.As(err, &invalid) || invalid["emoji"] == "") {
+			t.Errorf("emoji %q: %v", emoji, err)
+		}
 	}
 }
 
