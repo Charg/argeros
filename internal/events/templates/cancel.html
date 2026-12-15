@@ -1,5 +1,5 @@
 {{define "content"}}
-<h1>Cancel {{.Event.Title}}?</h1>
+<h1>Cancel {{template "name" .Event}}?</h1>
 <p>{{.Event.When}}{{with .Event.VenueName}} at {{.}}{{end}}.</p>
 <p>It stays on the site, marked cancelled. This can't be undone.</p>
 {{- with .Coming}}

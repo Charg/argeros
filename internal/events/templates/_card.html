@@ -4,17 +4,17 @@
 <img src="/events/images/{{.Image}}" alt="{{.ImageAlt}}" loading="lazy">
 {{- end}}
 <div class="body">
-<h3><a href="/events/{{.ID}}">{{.Title}}</a></h3>
+<h3><a href="/events/{{.ID}}">{{template "name" .}}</a></h3>
 {{template "facts" .}}
 {{- with .Blurb}}
 <p class="blurb">{{.}}</p>
 {{- end}}
 {{template "turnout" .Turnout}}
 {{- if .Open}}
-<p><a class="button" href="/events/{{.ID}}?ask#tag-along">Tag along<span class="sr-only"> to {{.Title}}</span></a></p>
+<p><a class="button" href="/events/{{.ID}}?ask#tag-along">Tag along<span class="sr-only"> to {{template "name" .}}</span></a></p>
 {{- end}}
 {{- if .CanEdit}}
-<p class="edit"><a href="/events/admin/{{.ID}}">Edit<span class="sr-only"> {{.Title}}</span></a></p>
+<p class="edit"><a href="/events/admin/{{.ID}}">Edit<span class="sr-only"> {{template "name" .}}</span></a></p>
 {{- end}}
 </div>
 </article>

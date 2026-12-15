@@ -134,6 +134,10 @@ Website for argeros.net
   details and an `invite.ics`, `METHOD:PUBLISH`, `UID` `event-<id>@<host>`), the change notice
   the editor offers, the cancellation, and the reminder at 08:00 in `deps.Location` on the day
   (`App.Run`, recorded in `reminded_at`). Interested people never get meeting details.
+- An event is named to people by `Public.Name()` ("🎳 Bowling", or the bare title): page titles,
+  og:title, email subjects and bodies, the invite's `SUMMARY`. Templates use the `name` partial
+  (`templates/_name.html`), which hides the emoji from screen readers. Never join the emoji and
+  title yourself; `Title` alone is only for the editor's title field.
 - Emails from the events app are built as an `email` (`internal/events/mails.go`): plain text and
   HTML from the same fields. One to a friend carries their manage link and a `Why` line.
 - Apps send email through `deps.Mailer` (`internal/mail`), never SMTP directly. `SMTP_HOST` (with

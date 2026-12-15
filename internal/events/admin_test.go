@@ -214,6 +214,66 @@ func TestHostCreatesEditsAndCancels(t *testing.T) {
 	}
 }
 
+func TestEditorEmoji(t *testing.T) {
+	ts := newTestSite(t)
+	ctx := context.Background()
+	save := func(pick, typed string) Event {
+		t.Helper()
+		fields := eventFields(ts)
+		fields["emoji_pick"] = []string{pick}
+		fields["emoji"] = []string{typed}
+		res := ts.post("grace", "/events/admin/new", fields, nil)
+		if res.StatusCode != http.StatusSeeOther {
+			t.Fatalf("pick %q, typed %q: %s\n%s", pick, typed, res.Status, res.body)
+		}
+		all, _ := ts.repo.All(ctx)
+		e, _ := ts.repo.Get(ctx, all[0].ID) // the latest
+		return e
+	}
+	if e := save("🍜", ""); e.Emoji != "🍜" {
+		t.Errorf("a quick pick saved %q", e.Emoji)
+	}
+	if e := save("🍜", " 👩‍🍳 "); e.Emoji != "👩‍🍳" {
+		t.Errorf("a typed emoji over a pick saved %q", e.Emoji)
+	}
+	e := save("", "")
+	if e.Emoji != "" {
+		t.Errorf("none saved %q", e.Emoji)
+	}
+
+	// The edit form shows the current emoji chosen: a quick pick, or another in the field.
+	id := save("🏖️", "").ID
+	form := ts.get("grace", "/events/admin/"+strconv.FormatInt(id, 10))
+	if !strings.Contains(form.body, `value="🏖️" checked`) || !strings.Contains(form.body, `id="emoji" name="emoji" value=""`) {
+		t.Errorf("edit form with a quick pick:\n%s", form.body)
+	}
+	form = ts.get("grace", "/events/admin/"+strconv.FormatInt(e.ID, 10))
+	if !strings.Contains(form.body, `value="" checked`) {
+		t.Errorf("edit form with no emoji:\n%s", form.body)
+	}
+
+	// A preview keeps the emoji, and shows it.
+	fields := eventFields(ts)
+	fields["action"] = []string{"preview"}
+	fields["emoji"] = []string{"🦦"}
+	res := ts.post("grace", "/events/admin/new", fields, nil)
+	if res.StatusCode != http.StatusOK || !strings.Contains(res.body, `name="emoji" value="🦦"`) {
+		t.Errorf("preview: %s\n%s", res.Status, res.body)
+	}
+
+	// More than one emoji is refused, under the field, and what was typed is kept.
+	fields = eventFields(ts)
+	fields["emoji"] = []string{"🎳🎳"}
+	res = ts.post("grace", "/events/admin/new", fields, nil)
+	if res.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(res.body, `id="emoji-error">Just one emoji, or none.`) ||
+		!strings.Contains(res.body, `value="🎳🎳"`) {
+		t.Errorf("two emoji: %s\n%s", res.Status, res.body)
+	}
+	if n := ts.count(); n != 4 {
+		t.Errorf("%d events, want 4", n)
+	}
+}
+
 func TestEditorRefuses(t *testing.T) {
 	ts := newTestSite(t)
 	cases := map[string]struct {

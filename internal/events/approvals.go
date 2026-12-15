@@ -224,17 +224,17 @@ func (a *App) hostNotice(e Public, q Request, h site.Host) email {
 		To:     address(h.Name, h.Email),
 		Facts:  a.eventFacts(e),
 		Button: &emailLink{Text: "Approve or decline", URL: a.absolute("/events/admin/requests")},
-		Why:    "You got this because you host " + oneLine(e.Title) + " on argeros.net.",
+		Why:    "You got this because you host " + oneLine(e.Name()) + " on argeros.net.",
 	}
 	if q.Status == Approved {
-		m.Subject = q.Name + " is tagging along to " + e.Title
+		m.Subject = q.Name + " is tagging along to " + e.Name()
 		m.Paragraphs = []string{q.Name + " (" + q.Email + ") is on your trusted list, so they're tagging along to " +
-			e.Title + " without waiting for you, and have the meeting details."}
+			e.Name() + " without waiting for you, and have the meeting details."}
 		m.Button = &emailLink{Text: "See who's coming", URL: a.absolute("/events/admin/" + strconv.FormatInt(e.ID, 10) + "#people")}
 		return m
 	}
-	m.Subject = q.Name + " would like to tag along to " + e.Title
-	m.Paragraphs = []string{q.Name + " (" + q.Email + ") would like to tag along to " + e.Title + "."}
+	m.Subject = q.Name + " would like to tag along to " + e.Name()
+	m.Paragraphs = []string{q.Name + " (" + q.Email + ") would like to tag along to " + e.Name() + "."}
 	return m
 }
 
@@ -394,7 +394,7 @@ func (a *App) full(w http.ResponseWriter, r *http.Request, id int64) {
 		return
 	}
 	a.message(w, r, http.StatusConflict, "It's full", &e,
-		fmt.Sprintf("%s is full: all %d places are taken. Raise its capacity, or decline someone first.", e.Title, e.Capacity))
+		fmt.Sprintf("%s is full: all %d places are taken. Raise its capacity, or decline someone first.", e.Name(), e.Capacity))
 }
 
 type trustedPage struct {

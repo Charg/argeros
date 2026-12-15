@@ -56,6 +56,7 @@ main {
 h1 { font-size: 1.6rem; line-height: 1.2; margin: 0.5rem 0; }
 h2 { font-size: 1.2rem; margin: 1.5rem 0 0.75rem; }
 h3 { font-size: 1.15rem; margin: 0 0 0.25rem; }
+.emoji { display: inline-block; margin-right: 0.1em; text-decoration: none; }
 .lede { margin-top: 0; opacity: 0.85; }
 .empty { padding: 1.5rem 1rem; border: 2px dashed var(--line); border-radius: 12px; text-align: center; }
 
@@ -146,7 +147,7 @@ h3 { font-size: 1.15rem; margin: 0 0 0.25rem; }
 @media (min-width: 34rem) { .editor .row { grid-template-columns: 1fr 1fr; } }
 .editor label, .editor legend { display: block; font-weight: 700; margin-bottom: 0.25rem; }
 .editor label.check { font-weight: 400; display: flex; gap: 0.5rem; align-items: center; padding: 0.2rem 0; }
-.editor input:not([type=checkbox]), .editor textarea {
+.editor input:not([type=checkbox], [type=radio]), .editor textarea {
   width: 100%;
   font: inherit;
   color: var(--ink);
@@ -156,6 +157,24 @@ h3 { font-size: 1.15rem; margin: 0 0 0.25rem; }
   padding: 0.5rem 0.6rem;
 }
 .editor input[type=checkbox] { width: 1.2rem; height: 1.2rem; accent-color: var(--accent); }
+.editor .picks { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.25rem 0 0.75rem; }
+.editor label.pick { position: relative; margin: 0; font-weight: 400; }
+.editor .pick input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.editor .pick span {
+  display: inline-grid;
+  place-items: center;
+  min-width: 2.6rem;
+  height: 2.6rem;
+  padding: 0 0.4rem;
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  font-size: 1.4rem;
+  cursor: pointer;
+}
+.editor .pick span.none { font-size: 0.85rem; }
+.editor .pick input:checked + span { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.editor .pick input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
 .editor .private { border-left: 4px solid var(--accent); padding-left: 0.75rem; }
 .hint { font-weight: 400; font-size: 0.85rem; opacity: 0.85; margin: 0 0 0.25rem; }
 .error { color: var(--warn); font-weight: 700; margin: 0.25rem 0 0; }
