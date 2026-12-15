@@ -1,0 +1,65 @@
+{{/* tile is an event's pixel date tile, its month and day laid over the art; size it with a class (big, small). */}}
+{{define "tile"}}<time class="px px-date tile" datetime="{{.Datetime}}"><span class="tile-month">{{.Month}}</span> <span class="tile-day">{{.Day}}</span></time>{{end}}
+
+{{/* hero is the next event, big, on the events page. */}}
+{{define "hero"}}
+<article class="hero{{if .Cancelled}} cancelled{{end}}" aria-labelledby="hero-{{.ID}}">
+{{- if .Cancelled}}
+<p class="banner" role="status">This event is cancelled.</p>
+{{- end}}
+<div class="hero-head">
+<div class="hero-date">
+{{template "tile" .}}
+<p class="weekday">{{.Weekday}}</p>
+</div>
+<div class="hero-text">
+<p class="kicker">Next up</p>
+<h3 class="hero-title" id="hero-{{.ID}}"><a href="/events/{{.ID}}">{{template "name" .}}</a></h3>
+<p class="when-line"><time datetime="{{.Datetime}}">{{.Weekday}} · {{.Clock}}</time> · <span class="countdown">{{.Countdown}}</span></p>
+<ul class="meta">
+{{- if .VenueName}}
+<li>{{.VenueName}}{{with .VenueAddress}}, <span class="address">{{.}}</span>{{end}}</li>
+{{- end}}
+<li>With {{.HostNames}}</li>
+{{- with .RoomLeft}}
+<li>{{.}}</li>
+{{- end}}
+</ul>
+{{template "turnout" .Turnout}}
+</div>
+</div>
+{{- if .Image}}
+<img class="band" src="/events/images/{{.Image}}" alt="{{.ImageAlt}}">
+{{- end}}
+{{- with .Blurb}}
+<p class="blurb">{{.}}</p>
+{{- end}}
+{{- if or .Open .CanEdit}}
+<p class="hero-actions">
+{{- if .Open}}<a class="button" href="/events/{{.ID}}?ask#tag-along">Tag along<span class="sr-only"> to {{template "name" .}}</span></a>{{end}}
+{{- if .CanEdit}} <a class="edit" href="/events/admin/{{.ID}}">Edit<span class="sr-only"> {{template "name" .}}</span></a>{{end}}
+</p>
+{{- end}}
+</article>
+{{end}}
+
+{{/* row is an event on the events page's timeline. */}}
+{{define "row"}}
+<li class="row{{if .Cancelled}} cancelled{{end}}">
+<div class="row-date">
+{{template "tile" .}}
+<span class="weekday">{{.Wkday}}</span>
+</div>
+<div class="row-text">
+<h4><a href="/events/{{.ID}}">{{template "name" .}}</a></h4>
+<p class="row-facts"><time datetime="{{.Datetime}}">{{.Clock}}</time>{{with .VenueName}} · {{.}}{{end}} · {{.HostNames}}{{with .RoomLeft}} · {{.}}{{end}}</p>
+{{- template "turnout" .Turnout}}
+{{- if or .Open .CanEdit}}
+<p class="row-actions">
+{{- if .Open}}<a class="quiet-link" href="/events/{{.ID}}?ask#tag-along">Tag along<span class="sr-only"> to {{template "name" .}}</span></a>{{end}}
+{{- if .CanEdit}} <a class="edit" href="/events/admin/{{.ID}}">Edit<span class="sr-only"> {{template "name" .}}</span></a>{{end}}
+</p>
+{{- end}}
+</div>
+</li>
+{{end}}

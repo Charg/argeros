@@ -181,15 +181,16 @@ func TestEventsPage(t *testing.T) {
 	}
 	upcoming, recent, _ := strings.Cut(res.body, "Recently")
 	// Soonest first, in the site's zone; the cancelled event isn't among them.
-	inOrder(t, upcoming, "Picnic in the park", "Chris and Grace", "Bring a blanket.")
-	inOrder(t, upcoming, "Bowling", "Thu 17 Dec, 7:15pm", "The park", "Vesterbrogade 1", "Grace", "Picnic in the park")
+	// The soonest is the hero, the rest on the timeline.
+	inOrder(t, upcoming, `class="hero`, "Bowling", "Thursday · 7:15pm", "in 3 days", "The park", "Vesterbrogade 1", "Grace",
+		`class="timeline"`, "Picnic in the park", "Chris and Grace")
 	if strings.Contains(upcoming, "Called off") {
 		t.Error("the cancelled event is upcoming")
 	}
 	if !strings.Contains(recent, "Ice skating") || !strings.Contains(res.body, "<details") {
 		t.Error("no collapsed Recently section with the past event")
 	}
-	if strings.Contains(res.body, "Nothing planned") {
+	if strings.Contains(res.body, "Nothing pinned up") {
 		t.Error("empty state shown with events")
 	}
 	if strings.Contains(res.body, secret) {
@@ -202,11 +203,110 @@ func TestEventsPage(t *testing.T) {
 	}
 }
 
+// The soonest event is the hero, with its date tile and countdown; the rest go under their
+// months, in order, the year shown only when it isn't this one.
+func TestEventsPageHeroAndTimeline(t *testing.T) {
+	ts := newTestSite(t)
+	h := ts.hosts
+	ts.create(draft("New year walk", time.Date(2027, 1, 8, 10, 0, 0, 0, copenhagen), h.Chris))
+	ts.create(draft("Bowling", time.Date(2026, 12, 17, 19, 15, 0, 0, copenhagen), h.Grace))
+	ts.create(draft("Choir", time.Date(2026, 12, 20, 16, 0, 0, 0, copenhagen), h.Chris))
+
+	body := ts.get("", "/events/").body
+	inOrder(t, body,
+		`class="hero`, `class="tile-month">DEC<`, `class="tile-day">17<`, "Thursday", "Bowling", "in 3 days",
+		`<h3 id="month-`, ">December<", ">DEC<", ">20<", "Sun", "Choir",
+		">January 2027<", "New year walk")
+	if strings.Count(body, `<article class="hero`) != 1 || strings.Count(body, `<li class="row`) != 2 {
+		t.Errorf("want one hero and two rows:\n%s", body)
+	}
+}
+
+func TestCountdown(t *testing.T) {
+	now := time.Date(2026, 12, 14, 19, 0, 0, 0, copenhagen)
+	for _, c := range []struct {
+		start time.Time
+		want  string
+	}{
+		{time.Date(2026, 12, 14, 23, 30, 0, 0, copenhagen), "today"},
+		{time.Date(2026, 12, 14, 9, 0, 0, 0, copenhagen), "today"},
+		// Ten past midnight in Copenhagen is still the 14th in UTC.
+		{time.Date(2026, 12, 15, 0, 10, 0, 0, copenhagen), "tomorrow"},
+		{time.Date(2026, 12, 17, 18, 0, 0, 0, copenhagen), "in 3 days"},
+		{time.Date(2026, 12, 27, 18, 0, 0, 0, copenhagen), "in 13 days"},
+		{time.Date(2026, 12, 28, 18, 0, 0, 0, copenhagen), "in 2 weeks"},
+		{time.Date(2027, 1, 4, 18, 0, 0, 0, copenhagen), "in 3 weeks"},
+		{time.Date(2027, 3, 14, 18, 0, 0, 0, copenhagen), "in 3 months"},
+	} {
+		if got := countdown(c.start, now.In(time.UTC)); got != c.want {
+			t.Errorf("countdown to %s: %q, want %q", c.start, got, c.want)
+		}
+	}
+}
+
+func TestCalendar(t *testing.T) {
+	ts := newTestSite(t)
+	h := ts.hosts
+	bowling := draft("Bowling", time.Date(2026, 12, 17, 19, 15, 0, 0, copenhagen), h.Grace)
+	bowling.Emoji = "🎳"
+	bowling.MeetingDetails = secret
+	bowlingID := ts.create(bowling)
+	off := draft("Board games", time.Date(2026, 12, 19, 18, 0, 0, 0, copenhagen), h.Chris)
+	offID := ts.create(off)
+	if err := ts.repo.Cancel(context.Background(), offID, testNow); err != nil {
+		t.Fatal(err)
+	}
+	ts.create(draft("Next year", time.Date(2027, 1, 20, 18, 0, 0, 0, copenhagen), h.Chris))
+
+	res := ts.get("", "/events/?view=calendar&month=2026-12")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("calendar: %s\n%s", res.Status, res.body)
+	}
+	body := res.body
+	// The switch, with the calendar current.
+	inOrder(t, body, `<a href="/events/">List</a>`, `<a href="/events/?view=calendar" aria-current="page">Calendar</a>`)
+	inOrder(t, body, `month=2026-11"`, "<h2 id=\"month\">December 2026</h2>", `month=2027-01"`)
+	// Weeks start on Monday: the grid opens on Monday 30 November and ends on Sunday 3 January.
+	_, grid, _ := strings.Cut(body, "<tbody>")
+	grid, _, _ = strings.Cut(grid, "</tbody>")
+	inOrder(t, grid, `<td class="out past ">`, `<span class="num">30</span>`, `<span class="num">1</span>`)
+	if !strings.HasSuffix(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(grid), "</tr>")), `<span class="num">3</span>
+</td>`) {
+		t.Errorf("the grid doesn't end on 3 January:\n%s", grid)
+	}
+	if n := strings.Count(grid, "<tr>"); n != 5 {
+		t.Errorf("%d weeks, want 5", n)
+	}
+	inOrder(t, grid, `aria-current="date"`, ">14<", `href="#d-2026-12-17"`, `href="/events/`+strconv.FormatInt(bowlingID, 10)+`"`, "🎳", "Bowling",
+		`<li class="cancelled"><a href="/events/`+strconv.FormatInt(offID, 10)+`"`, "Board games")
+	if strings.Contains(body, "Next year") {
+		t.Error("an event from another month")
+	}
+	if strings.Contains(body, secret) {
+		t.Error("the calendar shows meeting details")
+	}
+	// Narrow screens list the month's days with events.
+	inOrder(t, body, `<li id="d-2026-12-17">`, "Thursday 17 December", "Bowling", "7:15pm", `<li id="d-2026-12-19">`, "Cancelled")
+
+	// A bad month is this month; an empty one says so.
+	if body := ts.get("", "/events/?view=calendar&month=nope").body; !strings.Contains(body, "December 2026</h2>") || !strings.Contains(body, `aria-current="date"`) {
+		t.Errorf("a bad month:\n%s", body)
+	}
+	if body := ts.get("", "/events/?view=calendar&month=2027-03").body; !strings.Contains(body, "Nothing pinned up for March 2027") || strings.Contains(body, `aria-current="date"`) {
+		t.Errorf("an empty month:\n%s", body)
+	}
+	// The list has the switch too, with the list current.
+	inOrder(t, ts.get("", "/events/").body, `<a href="/events/" aria-current="page">List</a>`, `<a href="/events/?view=calendar">Calendar</a>`)
+}
+
 func TestEventsPageEmpty(t *testing.T) {
 	ts := newTestSite(t)
 	res := ts.get("", "/events/")
-	if res.StatusCode != http.StatusOK || !strings.Contains(res.body, "Nothing planned right now") {
+	if res.StatusCode != http.StatusOK || !strings.Contains(res.body, "Nothing pinned up right now") {
 		t.Errorf("empty events page: %s\n%s", res.Status, res.body)
+	}
+	if strings.Contains(res.body, `class="hero`) {
+		t.Error("a hero with nothing coming up")
 	}
 	if strings.Contains(res.body, "Recently") {
 		t.Error("an empty Recently section")

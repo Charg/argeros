@@ -376,6 +376,12 @@ func (r *Repo) Past(ctx context.Context, now time.Time, limit int) ([]Public, er
 		now.Add(-UpcomingGrace).Unix(), limit)
 }
 
+// Between is the events starting at or after from and before to, cancelled ones too, soonest
+// first.
+func (r *Repo) Between(ctx context.Context, from, to time.Time) ([]Public, error) {
+	return r.list(ctx, `WHERE starts_at >= ? AND starts_at < ? ORDER BY starts_at, id`, from.Unix(), to.Unix())
+}
+
 // All is every event, cancelled ones too, latest first, for the hosts.
 func (r *Repo) All(ctx context.Context) ([]Public, error) {
 	return r.list(ctx, `ORDER BY starts_at DESC, id DESC`)

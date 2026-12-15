@@ -10,13 +10,20 @@ import (
 const recently = 5
 
 type listPage struct {
-	Meta     meta
-	Upcoming []card
-	Past     []card
+	Meta meta
+	// Next is the soonest upcoming event, shown big; nil when nothing is coming up.
+	Next *card
+	// Months are the other upcoming events, by month.
+	Months []month
+	Past   []card
 }
 
 // list is /events/: what's coming up, and what has been.
 func (a *App) list(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("view") == "calendar" {
+		a.calendarView(w, r)
+		return
+	}
 	now := a.now()
 	upcoming, err := a.repo.Upcoming(r.Context(), now)
 	if err != nil {
@@ -32,9 +39,9 @@ func (a *App) list(w http.ResponseWriter, r *http.Request) {
 	if len(upcoming) > 0 && upcoming[0].Image != "" {
 		m.Image = a.absolute(imagePath(upcoming[0].Image))
 	}
-	p := listPage{Meta: m, Upcoming: a.cards(upcoming), Past: a.cards(past)}
+	cards, pastCards := a.cards(upcoming), a.cards(past)
 	var ids []int64
-	for _, list := range [][]card{p.Upcoming, p.Past} {
+	for _, list := range [][]card{cards, pastCards} {
 		for _, c := range list {
 			ids = append(ids, c.ID)
 		}
@@ -44,12 +51,17 @@ func (a *App) list(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, "counting who's coming", err)
 		return
 	}
-	for _, list := range [][]card{p.Upcoming, p.Past} {
+	for _, list := range [][]card{cards, pastCards} {
 		for i := range list {
 			list[i].CanEdit = m.Host != ""
 			list[i].Turnout = turnouts[list[i].ID]
 			list[i].Open = list[i].Public.Open(now)
 		}
+	}
+	p := listPage{Meta: m, Past: pastCards}
+	if len(cards) > 0 {
+		p.Next = &cards[0]
+		p.Months = a.byMonth(cards[1:])
 	}
 	a.render(w, r, http.StatusOK, "list", p)
 }

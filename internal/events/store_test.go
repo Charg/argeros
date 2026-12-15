@@ -240,6 +240,41 @@ func TestUpcomingAndPast(t *testing.T) {
 	}
 }
 
+// Between is the events starting in a range, cancelled ones too, soonest first, as anyone may see
+// them.
+func TestBetween(t *testing.T) {
+	st, h := newTestStore(t)
+	r := NewRepo(st)
+	ctx := context.Background()
+	from := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	to := from.AddDate(0, 1, 0)
+	mustCreate(t, r, draft("Before", from.Add(-time.Second), h.Chris))
+	first := mustCreate(t, r, draft("First", from, h.Chris))
+	later := draft("Later", from.Add(20*24*time.Hour), h.Grace)
+	later.MeetingDetails = "the green door"
+	laterID := mustCreate(t, r, later)
+	off := mustCreate(t, r, draft("Off", from.Add(10*24*time.Hour), h.Chris))
+	if err := r.Cancel(ctx, off, testNow); err != nil {
+		t.Fatal(err)
+	}
+	mustCreate(t, r, draft("After", to, h.Chris))
+
+	list, err := r.Between(ctx, from, to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []int64
+	for _, e := range list {
+		got = append(got, e.ID)
+	}
+	if want := []int64{first, off, laterID}; !reflect.DeepEqual(got, want) {
+		t.Errorf("between: %v, want %v", got, want)
+	}
+	if len(list) == 3 && (!list[1].Cancelled() || len(list[2].Hosts) != 1) {
+		t.Errorf("between: %+v", list)
+	}
+}
+
 // The public type has nothing a template could leak the meeting details through.
 func TestPublicHasNoMeetingDetails(t *testing.T) {
 	var check func(typ reflect.Type, path string)

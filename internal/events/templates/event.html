@@ -23,12 +23,14 @@
 {{- if $.Errors}}
 <p class="error" role="alert">Some of this needs fixing: see below.</p>
 {{- end}}
-<form class="editor" method="post" action="/events/ask/{{.ID}}">
+<form class="editor ask-form" method="post" action="/events/ask/{{.ID}}">
 {{- with $.Ask}}
-<fieldset class="field">
-<legend>Would you like to come?</legend>
-<label class="check"><input type="radio" name="level" value="tag_along"{{if ne .Level "interested"}} checked{{end}}> I'd like to tag along <span class="hint">(a host confirms, then we email you the details)</span></label>
-<label class="check"><input type="radio" name="level" value="interested"{{if eq .Level "interested"}} checked{{end}}> I'm interested <span class="hint">(we'll email you if it changes)</span></label>
+<fieldset class="field choices">
+<legend>How would you like to tag along?</legend>
+<div class="choice-tiles">
+<label class="choice"><input type="radio" name="level" value="tag_along"{{if ne .Level "interested"}} checked{{end}}><span class="choice-title"><span aria-hidden="true">🙋</span> I'd like to come</span><span class="choice-hint">A host confirms, then we email you the details</span></label>
+<label class="choice"><input type="radio" name="level" value="interested"{{if eq .Level "interested"}} checked{{end}}><span class="choice-title"><span aria-hidden="true">👀</span> Keep me posted</span><span class="choice-hint">We'll email you if anything changes</span></label>
+</div>
 </fieldset>
 <div class="field">
 <label for="name">Your name</label>
@@ -37,7 +39,8 @@
 </div>
 <div class="field">
 <label for="email">Your email</label>
-<input id="email" name="email" type="email" value="{{.Email}}" required maxlength="254" autocomplete="email"{{with $.Errors.email}} aria-invalid="true" aria-describedby="email-error"{{end}}>
+<input id="email" name="email" type="email" value="{{.Email}}" required maxlength="254" autocomplete="email" aria-describedby="email-hint{{if $.Errors.email}} email-error{{end}}"{{if $.Errors.email}} aria-invalid="true"{{end}}>
+<p class="hint" id="email-hint">Only Chris and Grace see your name and email. We'll email you a link to confirm.</p>
 {{- with $.Errors.email}}<p class="error" id="email-error">{{.}}</p>{{end}}
 </div>
 <label class="check"><input type="checkbox" name="public" value="1"{{if .Public}} checked{{end}}> Show my initial publicly</label>
@@ -46,8 +49,7 @@
 <input id="website" name="website" tabindex="-1" autocomplete="off">
 </div>
 {{- end}}
-<p class="hint">Only Chris and Grace see your name and email. We'll email you a link to confirm.</p>
-<div class="actions"><button type="submit">Ask</button></div>
+<div class="actions"><button type="submit">Ask to come</button></div>
 </form>
 </details>
 {{- end}}
