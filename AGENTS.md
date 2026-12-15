@@ -93,6 +93,8 @@ Website for argeros.net
   `--px` and with its month and day placed on pixel.css's `--head-*`/`--body-*` areas. The
   compact `card` partial is for the manage page and the editor's preview. Dates, weekdays and the
   countdown are computed in Go on `card` (`a.card`, in `deps.Location`), never in templates.
+  `/events/?view=calendar&month=YYYY-MM` is the same handler's month grid (`calendarview.go`,
+  `Repo.Between`); both views carry the `views` switch partial.
 - `assets/site.js` switches the scene to night when the sun has set where we live and shows our
   local time. Where that is lives in the `data-` attributes on `.scene` in `index.html` (place,
   time zone, latitude, longitude). `?time=day` or `?time=night` forces one.

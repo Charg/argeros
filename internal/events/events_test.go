@@ -244,6 +244,61 @@ func TestCountdown(t *testing.T) {
 	}
 }
 
+func TestCalendar(t *testing.T) {
+	ts := newTestSite(t)
+	h := ts.hosts
+	bowling := draft("Bowling", time.Date(2026, 12, 17, 19, 15, 0, 0, copenhagen), h.Grace)
+	bowling.Emoji = "🎳"
+	bowling.MeetingDetails = secret
+	bowlingID := ts.create(bowling)
+	off := draft("Board games", time.Date(2026, 12, 19, 18, 0, 0, 0, copenhagen), h.Chris)
+	offID := ts.create(off)
+	if err := ts.repo.Cancel(context.Background(), offID, testNow); err != nil {
+		t.Fatal(err)
+	}
+	ts.create(draft("Next year", time.Date(2027, 1, 20, 18, 0, 0, 0, copenhagen), h.Chris))
+
+	res := ts.get("", "/events/?view=calendar&month=2026-12")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("calendar: %s\n%s", res.Status, res.body)
+	}
+	body := res.body
+	// The switch, with the calendar current.
+	inOrder(t, body, `<a href="/events/">List</a>`, `<a href="/events/?view=calendar" aria-current="page">Calendar</a>`)
+	inOrder(t, body, `month=2026-11"`, "<h2 id=\"month\">December 2026</h2>", `month=2027-01"`)
+	// Weeks start on Monday: the grid opens on Monday 30 November and ends on Sunday 3 January.
+	_, grid, _ := strings.Cut(body, "<tbody>")
+	grid, _, _ = strings.Cut(grid, "</tbody>")
+	inOrder(t, grid, `<td class="out past ">`, `<span class="num">30</span>`, `<span class="num">1</span>`)
+	if !strings.HasSuffix(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(grid), "</tr>")), `<span class="num">3</span>
+</td>`) {
+		t.Errorf("the grid doesn't end on 3 January:\n%s", grid)
+	}
+	if n := strings.Count(grid, "<tr>"); n != 5 {
+		t.Errorf("%d weeks, want 5", n)
+	}
+	inOrder(t, grid, `aria-current="date"`, ">14<", `href="#d-2026-12-17"`, `href="/events/`+strconv.FormatInt(bowlingID, 10)+`"`, "🎳", "Bowling",
+		`<li class="cancelled"><a href="/events/`+strconv.FormatInt(offID, 10)+`"`, "Board games")
+	if strings.Contains(body, "Next year") {
+		t.Error("an event from another month")
+	}
+	if strings.Contains(body, secret) {
+		t.Error("the calendar shows meeting details")
+	}
+	// Narrow screens list the month's days with events.
+	inOrder(t, body, `<li id="d-2026-12-17">`, "Thursday 17 December", "Bowling", "7:15pm", `<li id="d-2026-12-19">`, "Cancelled")
+
+	// A bad month is this month; an empty one says so.
+	if body := ts.get("", "/events/?view=calendar&month=nope").body; !strings.Contains(body, "December 2026</h2>") || !strings.Contains(body, `aria-current="date"`) {
+		t.Errorf("a bad month:\n%s", body)
+	}
+	if body := ts.get("", "/events/?view=calendar&month=2027-03").body; !strings.Contains(body, "Nothing pinned up for March 2027") || strings.Contains(body, `aria-current="date"`) {
+		t.Errorf("an empty month:\n%s", body)
+	}
+	// The list has the switch too, with the list current.
+	inOrder(t, ts.get("", "/events/").body, `<a href="/events/" aria-current="page">List</a>`, `<a href="/events/?view=calendar">Calendar</a>`)
+}
+
 func TestEventsPageEmpty(t *testing.T) {
 	ts := newTestSite(t)
 	res := ts.get("", "/events/")

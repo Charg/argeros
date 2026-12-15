@@ -20,6 +20,10 @@ type listPage struct {
 
 // list is /events/: what's coming up, and what has been.
 func (a *App) list(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("view") == "calendar" {
+		a.calendarView(w, r)
+		return
+	}
 	now := a.now()
 	upcoming, err := a.repo.Upcoming(r.Context(), now)
 	if err != nil {
