@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"slices"
@@ -59,13 +61,76 @@ func TestPixelCSS(t *testing.T) {
 	if !ok {
 		t.Fatal("pixel.css has no prefers-color-scheme: dark rules")
 	}
-	for _, name := range []string{"date", "pin", "board"} {
-		if !strings.Contains(css, "\n.px-"+name+" {\n  --w: ") || !strings.Contains(css, "  --h: ") {
-			t.Errorf("pixel.css has no .px-%s sized with --w and --h", name)
+	for _, p := range props {
+		c := p.Draw()
+		_, rule, ok := strings.Cut(css, "\n.px-"+p.Name+" {\n")
+		rule, _, _ = strings.Cut(rule, "}")
+		if !ok {
+			t.Errorf("pixel.css has no .px-%s rule", p.Name)
+			continue
 		}
-		if !strings.Contains(dark, ".px-"+name+` { background-image: url("`+name+`-night.png"); }`) {
-			t.Errorf("pixel.css doesn't switch .px-%s to %s-night.png in the dark", name, name)
+		for _, want := range []string{
+			fmt.Sprintf("  --w: %d;\n", c.W),
+			fmt.Sprintf("  --h: %d;\n", c.H),
+			`  background-image: url("` + p.Name + `.png");`,
+		} {
+			if !strings.Contains(rule, want) {
+				t.Errorf(".px-%s has no %q", p.Name, want)
+			}
 		}
+		if !strings.Contains(dark, ".px-"+p.Name+` { background-image: url("`+p.Name+`-night.png"); }`) {
+			t.Errorf("pixel.css doesn't switch .px-%s to %s-night.png in the dark", p.Name, p.Name)
+		}
+	}
+}
+
+// The areas the page lays text over hold nothing but their clear colours, by day and by night: no
+// outline, ring, curl or gap.
+func TestAreasAreClear(t *testing.T) {
+	for _, p := range props {
+		day, night := p.Draw(), p.night()
+		for _, a := range p.Areas {
+			if a.R.Empty() || !a.R.In(image.Rect(0, 0, day.W, day.H)) {
+				t.Errorf("%s's %s area %v is empty or off the prop", p.Name, a.Name, a.R)
+				continue
+			}
+			for y := a.R.Min.Y; y < a.R.Max.Y; y++ {
+				for x := a.R.Min.X; x < a.R.Max.X; x++ {
+					if !slices.Contains(a.Clear, day.At(x, y)) {
+						t.Errorf("%s's %s area has %v at (%d, %d) by day", p.Name, a.Name, day.At(x, y), x, y)
+					}
+					if night.At(x, y).A != 255 {
+						t.Errorf("%s's %s area is see-through at (%d, %d) by night", p.Name, a.Name, x, y)
+					}
+				}
+			}
+		}
+	}
+}
+
+// -props-preview lays every prop out, day above night.
+func TestPropsPreview(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "props.png")
+	if err := propsPreview(path, 2); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	img, err := png.Decode(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, h := 0, 0
+	for _, p := range props {
+		c := p.Draw()
+		w += c.W
+		h = max(h, c.H)
+	}
+	if b := img.Bounds(); b.Dx() < 2*w || b.Dy() < 2*2*h {
+		t.Errorf("the preview is %v, too small for every prop day and night at scale 2", b.Size())
 	}
 }
 

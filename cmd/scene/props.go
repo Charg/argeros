@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"image"
+	"image/color"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,19 +19,23 @@ type Prop struct {
 	Areas []Area
 }
 
+// An Area is a rectangle of a prop that the page lays HTML over, so it holds nothing but its
+// Clear colours (by day; night relights the same pixels).
 type Area struct {
-	Name string
-	R    image.Rectangle
+	Name  string
+	R     image.Rectangle
+	Clear []color.RGBA
 }
 
 var (
-	// The date tile's clear areas: the red band for the month and the page below it for the day.
-	dateHead = image.Rect(2, 5, 22, 10)
-	dateBody = image.Rect(2, 11, 22, 23)
+	// The date tile's clear areas: the red band for the month, below the ring holes, and the page
+	// for the day, above the curl.
+	dateHead = Area{"head", image.Rect(2, 5, 22, 10), []color.RGBA{terracota.Fill}}
+	dateBody = Area{"body", image.Rect(2, 11, 22, 19), []color.RGBA{paper.Fill}}
 
 	props = []Prop{
-		{Name: "date", Draw: drawDate, Near: [2]float64{72, 46}, Areas: []Area{{"head", dateHead}, {"body", dateBody}}},
-		{Name: "pin", Draw: drawPin, Near: [2]float64{70, 46}},
+		{Name: "date", Draw: drawDate, Near: [2]float64{lampAt[0] + 6, lampAt[1]}, Areas: []Area{dateHead, dateBody}},
+		{Name: "pin", Draw: drawPin, Near: [2]float64{lampAt[0] + 4, lampAt[1]}},
 		{Name: "board", Draw: drawBoard, Near: [2]float64{lampAt[0] + 31, lampAt[1] + 6}},
 	}
 
@@ -104,16 +109,16 @@ func propsPreview(path string, scale int) error {
 // page for the day, and its bottom-right corner curling up.
 func drawDate() *Canvas {
 	c := NewCanvas(24, 26)
-	page := Minus(Box(1, 3, 22, 24), Poly(23, 19, 23, 25, 17, 25))
+	page := Minus(Box(1, 3, 22, 24), Poly(23, 20, 23, 25, 18, 25))
 	c.Draw(page, paper)
 	c.Draw(Box(1, 3, 22, 10), Paint{Fill: terracota.Fill, Shade: terracota.Shade, Light: terracota.Light, ShadeAt: [2]int{0, 1}, LightAt: [2]int{0, -1}})
 	// The curl: the back of the page folding up from the corner, and its shadow on the page.
-	c.Draw(Poly(17, 25, 23, 19, 18, 20), lined(hex("#e6d6b8"), hex("#8c7f6e")))
-	c.Set(16, 23, paper.Shade)
+	c.Draw(Poly(18, 25, 23, 20, 19, 21), lined(hex("#e6d6b8"), hex("#8c7f6e")))
+	c.Set(17, 23, paper.Shade)
 	// Binder rings through holes in the band.
 	for _, x := range []int{6, 17} {
-		c.Set(x, 5, terracota.Line)
-		c.Draw(Capsule(float64(x)+0.5, 1, float64(x)+0.5, 4.5, 0.9), ringP)
+		c.Set(x, 4, terracota.Line)
+		c.Draw(Capsule(float64(x)+0.5, 0.5, float64(x)+0.5, 3.5, 0.9), ringP)
 		c.Set(x+1, 1, hex("#e6e9ee"))
 	}
 	return c
