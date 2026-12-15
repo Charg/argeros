@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,21 +15,79 @@ func TestAssetsUpToDate(t *testing.T) {
 	if err := run(dir, "", 0, false, false, 1); err != nil {
 		t.Fatal(err)
 	}
-	drawn, committed := names(t, dir), names(t, filepath.Join("..", "..", "assets", "scene"))
-	if !slices.Equal(drawn, committed) {
-		t.Fatalf("assets/scene holds %v but the code draws %v: run just scene", committed, drawn)
+	sameFiles(t, dir, "assets/scene")
+}
+
+// So must the events props.
+func TestPropsUpToDate(t *testing.T) {
+	dir := t.TempDir()
+	if err := writeProps(dir); err != nil {
+		t.Fatal(err)
 	}
-	for _, name := range drawn {
-		got, err := os.ReadFile(filepath.Join(dir, name))
+	sameFiles(t, dir, "internal/events/static/pixel")
+}
+
+// pixel.css sizes every prop and switches each to its night PNG when the visitor's OS is dark.
+func TestPixelCSS(t *testing.T) {
+	dir := t.TempDir()
+	if err := writeProps(dir); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "pixel.css"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	css := string(b)
+	for _, want := range []string{
+		"DO NOT EDIT",
+		".px {\n  width: calc(var(--w) * var(--px, 3px));\n  height: calc(var(--h) * var(--px, 3px));\n  background-size: 100% 100%;\n  image-rendering: pixelated;\n}",
+	} {
+		if !strings.Contains(css, want) {
+			t.Errorf("pixel.css has no %q", want)
+		}
+	}
+	for _, p := range props {
+		for _, a := range p.Areas {
+			want := fmt.Sprintf("--%[1]s-x: %[2]d;\n  --%[1]s-y: %[3]d;\n  --%[1]s-w: %[4]d;\n  --%[1]s-h: %[5]d;\n",
+				a.Name, a.R.Min.X, a.R.Min.Y, a.R.Dx(), a.R.Dy())
+			if !strings.Contains(css, want) {
+				t.Errorf("pixel.css doesn't place .px-%s's %s area at %v", p.Name, a.Name, a.R)
+			}
+		}
+	}
+	_, dark, ok := strings.Cut(css, "@media (prefers-color-scheme: dark)")
+	if !ok {
+		t.Fatal("pixel.css has no prefers-color-scheme: dark rules")
+	}
+	for _, name := range []string{"date", "pin", "board"} {
+		if !strings.Contains(css, "\n.px-"+name+" {\n  --w: ") || !strings.Contains(css, "  --h: ") {
+			t.Errorf("pixel.css has no .px-%s sized with --w and --h", name)
+		}
+		if !strings.Contains(dark, ".px-"+name+` { background-image: url("`+name+`-night.png"); }`) {
+			t.Errorf("pixel.css doesn't switch .px-%s to %s-night.png in the dark", name, name)
+		}
+	}
+}
+
+// sameFiles fails unless the repo's dir (from its root) holds exactly the files drawn into drawn.
+func sameFiles(t *testing.T, drawn, dir string) {
+	t.Helper()
+	committed := filepath.Join("..", "..", filepath.FromSlash(dir))
+	want, have := names(t, drawn), names(t, committed)
+	if !slices.Equal(want, have) {
+		t.Fatalf("%s holds %v but the code draws %v: run just scene", dir, have, want)
+	}
+	for _, name := range want {
+		got, err := os.ReadFile(filepath.Join(drawn, name))
 		if err != nil {
 			t.Fatal(err)
 		}
-		want, err := os.ReadFile(filepath.Join("..", "..", "assets", "scene", name))
+		was, err := os.ReadFile(filepath.Join(committed, name))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if string(got) != string(want) {
-			t.Errorf("assets/scene/%s is stale: run just scene", name)
+		if string(got) != string(was) {
+			t.Errorf("%s/%s is stale: run just scene", dir, name)
 		}
 	}
 }
