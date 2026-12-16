@@ -180,13 +180,10 @@ func TestEventsPage(t *testing.T) {
 		t.Fatalf("GET /events/: %s\n%s", res.Status, res.body)
 	}
 	upcoming, recent, _ := strings.Cut(res.body, "Recently")
-	// Soonest first, in the site's zone; the cancelled event isn't among them.
+	// Soonest first, in the site's zone, the cancelled event among them, marked as such.
 	// The soonest is the hero, the rest on the timeline.
-	inOrder(t, upcoming, `class="hero`, "Bowling", "Thursday · 7:15pm", "in 3 days", "The park", "Vesterbrogade 1", "Grace",
-		`class="timeline"`, "Picnic in the park", "Chris and Grace")
-	if strings.Contains(upcoming, "Called off") {
-		t.Error("the cancelled event is upcoming")
-	}
+	inOrder(t, upcoming, `class="hero cancelled"`, "This event is cancelled.", "Called off",
+		`class="timeline"`, "Bowling", "7:15pm", "The park", "Grace", "Picnic in the park", "Chris and Grace")
 	if !strings.Contains(recent, "Ice skating") || !strings.Contains(res.body, "<details") {
 		t.Error("no collapsed Recently section with the past event")
 	}
@@ -219,6 +216,39 @@ func TestEventsPageHeroAndTimeline(t *testing.T) {
 		">January 2027<", "New year walk")
 	if strings.Count(body, `<article class="hero`) != 1 || strings.Count(body, `<li class="row`) != 2 {
 		t.Errorf("want one hero and two rows:\n%s", body)
+	}
+}
+
+// A cancelled upcoming event stays on the page, struck through with its banner, and takes no
+// Tag along; the page's og:image comes from the first event that is still on.
+func TestEventsPageCancelledUpcoming(t *testing.T) {
+	ts := newTestSite(t)
+	h := ts.hosts
+	a := draft("Bowling", time.Date(2026, 12, 17, 19, 15, 0, 0, copenhagen), h.Grace)
+	a.Image = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.jpg"
+	aID := ts.create(a)
+	b := draft("Choir", time.Date(2026, 12, 20, 16, 0, 0, 0, copenhagen), h.Chris)
+	b.Image = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.jpg"
+	ts.create(b)
+	c := draft("New year walk", time.Date(2027, 1, 8, 10, 0, 0, 0, copenhagen), h.Chris)
+	cID := ts.create(c)
+	for _, id := range []int64{aID, cID} {
+		if err := ts.repo.Cancel(context.Background(), id, testNow); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	body := ts.get("", "/events/").body
+	inOrder(t, body,
+		`<article class="hero cancelled"`, "This event is cancelled.", "Bowling",
+		`<li class="row"`, "Choir",
+		`<li class="row cancelled"`, "New year walk")
+	hero, _, _ := strings.Cut(body, "</article>")
+	if strings.Contains(hero, "Tag along") {
+		t.Error("a cancelled hero offers Tag along")
+	}
+	if want := `<meta property="og:image" content="https://argeros.net/events/images/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.jpg">`; !strings.Contains(body, want) {
+		t.Errorf("no %s in:\n%s", want, body)
 	}
 }
 
@@ -353,9 +383,7 @@ func TestEventPage(t *testing.T) {
 	if res.StatusCode != http.StatusOK || !strings.Contains(res.body, "This event is cancelled.") {
 		t.Errorf("cancelled event's page: %s\n%s", res.Status, res.body)
 	}
-	if strings.Contains(ts.get("", "/events/").body, "Bowling") {
-		t.Error("the cancelled event is listed")
-	}
+	inOrder(t, ts.get("", "/events/").body, `class="hero cancelled"`, "This event is cancelled.", "Bowling")
 
 	for _, missing := range []string{"/events/999", "/events/nope", "/events/-1"} {
 		if res := ts.get("", missing); res.StatusCode != http.StatusNotFound {

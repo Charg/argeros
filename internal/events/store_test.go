@@ -219,7 +219,7 @@ func TestUpcomingAndPast(t *testing.T) {
 		}
 		return out
 	}
-	if got, want := ids(r.Upcoming(ctx, testNow)), []int64{onNow, soon, later}; !reflect.DeepEqual(got, want) {
+	if got, want := ids(r.Upcoming(ctx, testNow)), []int64{onNow, off, soon, later}; !reflect.DeepEqual(got, want) {
 		t.Errorf("upcoming %v, want %v", got, want)
 	}
 	if got, want := ids(r.Past(ctx, testNow, 5)), []int64{yesterday, lastWeek}; !reflect.DeepEqual(got, want) {

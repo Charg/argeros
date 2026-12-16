@@ -36,8 +36,14 @@ func (a *App) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := a.meta(r, "What we're up to", "What Chris and Grace are up to. Come along!")
-	if len(upcoming) > 0 && upcoming[0].Image != "" {
-		m.Image = a.absolute(imagePath(upcoming[0].Image))
+	// The page's image is the next event's that is still on.
+	for _, e := range upcoming {
+		if !e.Cancelled() {
+			if e.Image != "" {
+				m.Image = a.absolute(imagePath(e.Image))
+			}
+			break
+		}
 	}
 	cards, pastCards := a.cards(upcoming), a.cards(past)
 	var ids []int64

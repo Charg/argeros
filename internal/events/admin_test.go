@@ -207,8 +207,8 @@ func TestHostCreatesEditsAndCancels(t *testing.T) {
 	if !strings.Contains(ts.get("", "/events/"+strconv.FormatInt(id, 10)).body, "This event is cancelled.") {
 		t.Error("no cancelled banner")
 	}
-	if strings.Contains(ts.get("", "/events/").body, "Bowling") {
-		t.Error("the cancelled event is still listed")
+	if !strings.Contains(ts.get("", "/events/").body, `class="hero cancelled"`) {
+		t.Error("the cancelled event isn't listed as cancelled")
 	}
 	if !strings.Contains(ts.get("chris", "/events/admin").body, "Cancelled") {
 		t.Error("the admin page doesn't show the event as cancelled")
