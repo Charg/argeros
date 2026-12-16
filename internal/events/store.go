@@ -364,10 +364,11 @@ func (r *Repo) GetPublic(ctx context.Context, id int64) (Public, error) {
 	return e, nil
 }
 
-// Upcoming is the events still to come (or started less than UpcomingGrace before now), not
-// cancelled, soonest first.
+// Upcoming is the events still to come (or started less than UpcomingGrace before now),
+// cancelled ones too, soonest first: a cancelled event stays on the events page, marked as
+// cancelled.
 func (r *Repo) Upcoming(ctx context.Context, now time.Time) ([]Public, error) {
-	return r.list(ctx, `WHERE status = 'scheduled' AND starts_at >= ? ORDER BY starts_at, id`, now.Add(-UpcomingGrace).Unix())
+	return r.list(ctx, `WHERE starts_at >= ? ORDER BY starts_at, id`, now.Add(-UpcomingGrace).Unix())
 }
 
 // Past is the last limit events that have been, not cancelled, latest first.

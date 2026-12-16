@@ -180,13 +180,10 @@ func TestEventsPage(t *testing.T) {
 		t.Fatalf("GET /events/: %s\n%s", res.Status, res.body)
 	}
 	upcoming, recent, _ := strings.Cut(res.body, "Recently")
-	// Soonest first, in the site's zone; the cancelled event isn't among them.
+	// Soonest first, in the site's zone, the cancelled event among them, marked as such.
 	// The soonest is the hero, the rest on the timeline.
-	inOrder(t, upcoming, `class="hero`, "Bowling", "Thursday · 7:15pm", "in 3 days", "The park", "Vesterbrogade 1", "Grace",
-		`class="timeline"`, "Picnic in the park", "Chris and Grace")
-	if strings.Contains(upcoming, "Called off") {
-		t.Error("the cancelled event is upcoming")
-	}
+	inOrder(t, upcoming, `class="hero cancelled"`, "This event is cancelled.", "Called off",
+		`class="timeline"`, "Bowling", "7:15pm", "The park", "Grace", "Picnic in the park", "Chris and Grace")
 	if !strings.Contains(recent, "Ice skating") || !strings.Contains(res.body, "<details") {
 		t.Error("no collapsed Recently section with the past event")
 	}
@@ -386,9 +383,7 @@ func TestEventPage(t *testing.T) {
 	if res.StatusCode != http.StatusOK || !strings.Contains(res.body, "This event is cancelled.") {
 		t.Errorf("cancelled event's page: %s\n%s", res.Status, res.body)
 	}
-	if strings.Contains(ts.get("", "/events/").body, "Bowling") {
-		t.Error("the cancelled event is listed")
-	}
+	inOrder(t, ts.get("", "/events/").body, `class="hero cancelled"`, "This event is cancelled.", "Bowling")
 
 	for _, missing := range []string{"/events/999", "/events/nope", "/events/-1"} {
 		if res := ts.get("", missing); res.StatusCode != http.StatusNotFound {
