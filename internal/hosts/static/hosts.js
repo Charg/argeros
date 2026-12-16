@@ -60,6 +60,7 @@
       headers: { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
+    if (res.status === 429) throw new Error("Too many attempts, try again in a minute.");
     if (!res.ok) throw new Error((await res.text()).trim() || res.statusText);
     return res.json();
   };

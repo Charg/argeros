@@ -118,7 +118,9 @@ Website for argeros.net
   yourself. Hosts are added only by `site enroll-host` (see README), never by a page. The request
   log shows an app request's route pattern (`GET /hosts/enroll/{token}`), never its path, so a
   secret may be a path segment; never log `r.URL` yourself. The client IP for an app is `site.ClientIP(r)` (X-Forwarded-For, trusted only from
-  `-trusted-proxies`). The security headers allow same-origin scripts, styles and images only: no
+  `-trusted-proxies`). A public endpoint that writes (no sign-in) goes behind a `site.RateLimit`
+  (`site.NewRateLimit(n, per).Handler`, in memory, per client IP; 429 with `Retry-After`), as the
+  hosts app's passkey begins do. The security headers allow same-origin scripts, styles and images only: no
   inline scripts or styles.
 - Storage is one SQLite database, `<-data>/site.db` (`internal/store`, pure-Go `modernc.org/sqlite`).
   An app with tables implements `site.Migrator`: `Migrations()` returns its whole ordered schema
