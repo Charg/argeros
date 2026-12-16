@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"time"
 
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp" // decodes WebP uploads
@@ -28,6 +29,15 @@ const (
 	// maxImagePixels refuses images that would take too much memory to decode.
 	maxImagePixels = 50_000_000
 )
+
+// uploadReadTimeout is how long the editor's form, with its image, may take to arrive: a 10 MB
+// photo from a phone takes over 40s at 2 Mbit/s, longer than the server's ReadTimeout allows
+// every other request. A variable so that tests can shorten it.
+var uploadReadTimeout = 5 * time.Minute
+
+// uploadRespondTime is how long the editor has to answer once its form has arrived: the server's
+// WriteTimeout runs from the request's headers, so it is pushed out past uploadReadTimeout.
+const uploadRespondTime = 30 * time.Second
 
 // ErrNotImage is an upload that isn't a JPEG, PNG or WebP image.
 var ErrNotImage = errors.New("that isn't a JPEG, PNG or WebP image")

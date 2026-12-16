@@ -121,7 +121,12 @@ Website for argeros.net
   `-trusted-proxies`). A public endpoint that writes (no sign-in) goes behind a `site.RateLimit`
   (`site.NewRateLimit(n, per).Handler`, in memory, per client IP; 429 with `Retry-After`), as the
   hosts app's passkey begins do. The security headers allow same-origin scripts, styles and images only: no
-  inline scripts or styles.
+  inline scripts or styles. `cmd/site`'s server keeps `ReadTimeout` 30s (and `ReadHeaderTimeout`
+  10s) for every route; a handler that needs longer to read its body (the events editor's image
+  upload) extends both its own deadlines through `http.NewResponseController(w)` (ignoring
+  `http.ErrNotSupported`): `SetReadDeadline` to a named allowance in its package
+  (`uploadReadTimeout`), and `SetWriteDeadline` past that (`WriteTimeout`, 60s, runs from the
+  request's headers, so it covers the upload too). Never raise the server-wide timeouts.
 - Storage is one SQLite database, `<-data>/site.db` (`internal/store`, pure-Go `modernc.org/sqlite`).
   An app with tables implements `site.Migrator`: `Migrations()` returns its whole ordered schema
   history (version = index + 1), applied at startup under the app's name. Never edit or reorder a
