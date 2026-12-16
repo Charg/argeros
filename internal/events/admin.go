@@ -333,6 +333,11 @@ func (a *App) parseForm(f form, hosts []Host) (Draft, error) {
 // saveEvent creates (no {id}) or updates event {id} from the editor, or shows it again with a
 // preview or with what is wrong.
 func (a *App) saveEvent(w http.ResponseWriter, r *http.Request) {
+	// The server's ReadTimeout is too short for an image from a slow connection.
+	if err := http.NewResponseController(w).SetReadDeadline(time.Now().Add(uploadReadTimeout)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		a.fail(w, r, "extending the upload's read deadline", err)
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, MaxImageBytes+1<<20)
 	var old Event
 	if r.PathValue("id") != "" {
