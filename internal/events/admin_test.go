@@ -376,3 +376,78 @@ func TestSlowUploadOutlastsReadTimeout(t *testing.T) {
 		t.Errorf("%d events saved, want 1", n)
 	}
 }
+
+// slowUpload posts the editor's form with an image as grace, trickled over about 600ms, to a
+// server with the given timeouts, and returns the response or the client's error.
+func slowUpload(t *testing.T, ts *testSite, readTimeout, writeTimeout time.Duration) (*http.Response, error) {
+	t.Helper()
+	srv := httptest.NewUnstartedServer(ts.handler)
+	srv.Config.ReadTimeout = readTimeout
+	srv.Config.WriteTimeout = writeTimeout
+	srv.Start()
+	t.Cleanup(srv.Close)
+
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	for k, vs := range eventFields(ts) {
+		for _, v := range vs {
+			_ = mw.WriteField(k, v)
+		}
+	}
+	fw, _ := mw.CreateFormFile("image", "IMG_0001.jpg")
+	_, _ = fw.Write(testJPEG(t, 400, 200, 0))
+	_ = mw.Close()
+	req, err := http.NewRequest(http.MethodPost, srv.URL+"/events/admin/new",
+		&trickle{data: body.Bytes(), chunk: body.Len()/12 + 1, every: 50 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.ContentLength = int64(body.Len())
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	req.AddCookie(&http.Cookie{Name: "test_host", Value: "grace"})
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := client.Do(req)
+	if err == nil {
+		t.Cleanup(func() { _ = res.Body.Close() })
+	}
+	return res, err
+}
+
+// setUploadAllowance sets uploadReadTimeout for one test.
+func setUploadAllowance(t *testing.T, d time.Duration) {
+	old := uploadReadTimeout
+	uploadReadTimeout = d
+	t.Cleanup(func() { uploadReadTimeout = old })
+}
+
+// The server's WriteTimeout runs while the body uploads too: a slow upload within the editor's
+// allowance still gets its answer, not a dropped connection after the event is saved.
+func TestSlowUploadOutlastsWriteTimeout(t *testing.T) {
+	setUploadAllowance(t, 2*time.Second)
+	ts := newTestSite(t)
+	res, err := slowUpload(t, ts, 200*time.Millisecond, 400*time.Millisecond)
+	if err != nil {
+		t.Fatalf("slow upload: %v (%d events saved)", err, ts.count())
+	}
+	if res.StatusCode != http.StatusSeeOther {
+		got, _ := io.ReadAll(res.Body)
+		t.Fatalf("slow upload: %s\n%s", res.Status, got)
+	}
+	if n := ts.count(); n != 1 {
+		t.Errorf("%d events saved, want 1", n)
+	}
+}
+
+// The editor's allowance is a limit too: an upload slower than it is refused and nothing is saved.
+func TestSlowUploadOverAllowance(t *testing.T) {
+	setUploadAllowance(t, 300*time.Millisecond)
+	ts := newTestSite(t)
+	res, err := slowUpload(t, ts, 200*time.Millisecond, 400*time.Millisecond)
+	if err == nil && res.StatusCode == http.StatusSeeOther {
+		t.Errorf("an upload slower than the allowance was saved: %s", res.Status)
+	}
+	if n := ts.count(); n != 0 {
+		t.Errorf("%d events saved, want 0", n)
+	}
+}
