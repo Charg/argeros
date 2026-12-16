@@ -22,6 +22,8 @@ type App struct {
 	logger *slog.Logger
 	loc    *time.Location
 	now    func() time.Time
+	// swept is when Run last swept the image directory; only Run's goroutine touches it.
+	swept time.Time
 	// csrf refuses cross-origin POSTs from friends' pages; the hosts' go through RequireHost.
 	csrf *http.CrossOriginProtection
 }

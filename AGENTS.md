@@ -140,7 +140,10 @@ Website for argeros.net
   Never add `meeting_details` to `publicColumns` or pass an `Event` to a public template.
   Hosts manage events at `/events/admin`. Uploaded images only ever reach disk through
   `saveImage` (decoded and re-encoded, so no EXIF/GPS survives), under random names in
-  `<data>/events/images/`.
+  `<data>/events/images/`. `App.Run` sweeps that directory hourly (`sweep.go`), deleting files
+  named like an image (`imageName`) that are over a day old and no event uses: any other file
+  kept there must not match `imageName`, and an image counts as used only through an event's
+  `image` column.
 - Friends ask to come to an event (`events.Request`, `internal/events/requests.go`) without accounts:
   they confirm by an emailed link (`/events/c/{token}`) and manage their request by a secret link
   (`/events/r/{token}`). A request holds a name and an email: public pages only ever get a

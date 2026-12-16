@@ -17,7 +17,7 @@ import (
 // events are reminded.
 const ReminderHour = 8
 
-// tick is how often Run looks for reminders to send.
+// tick is how often Run does its background work.
 const tick = time.Minute
 
 // calendar is event e as an iCalendar file (RFC 5545) to publish: its UID is stable, so a
@@ -289,14 +289,13 @@ func (a *App) notifyCancel(ctx context.Context, e Event, by site.Host) (int, err
 }
 
 // Run implements site.Runner: it sends the morning-of reminders, checking every minute until ctx
-// ends. The site runs one replica, so each goes out once.
+// ends, and sweeps away images no event uses at start and then hourly (background). The site
+// runs one replica, so each reminder goes out once.
 func (a *App) Run(ctx context.Context) {
 	t := time.NewTicker(tick)
 	defer t.Stop()
 	for {
-		if err := a.remind(ctx); err != nil && ctx.Err() == nil {
-			a.logger.ErrorContext(ctx, "sending reminders", "err", err)
-		}
+		a.background(ctx)
 		select {
 		case <-ctx.Done():
 			return
