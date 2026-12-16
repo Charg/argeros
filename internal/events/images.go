@@ -35,6 +35,10 @@ const (
 // every other request. A variable so that tests can shorten it.
 var uploadReadTimeout = 5 * time.Minute
 
+// uploadRespondTime is how long the editor has to answer once its form has arrived: the server's
+// WriteTimeout runs from the request's headers, so it is pushed out past uploadReadTimeout.
+const uploadRespondTime = 30 * time.Second
+
 // ErrNotImage is an upload that isn't a JPEG, PNG or WebP image.
 var ErrNotImage = errors.New("that isn't a JPEG, PNG or WebP image")
 
