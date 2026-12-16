@@ -168,6 +168,10 @@ Website for argeros.net
 - Keep a commit's `Rotor-Ticket:` and `Co-Authored-By:` lines in one trailer block at the end of the
   message, with no blank line between them, or git doesn't parse `Rotor-Ticket` as a trailer and
   rotor doesn't see the ticket's commit.
+- In tests every request comes from httptest's client address, 192.0.2.1, so per-IP limits
+  (`site.RateLimit`, the events ask limit) are shared by the whole test. A test that sends more
+  than the limit must give requests their own address (`ts.form`, `browser.addr`) or move the test
+  clock past the window.
 - The `Dockerfile` builds `cmd/site` into a distroless non-root image (tests run in the build) and
   `.github/workflows/publish.yaml` builds it on pull requests and pushes it to
   `ghcr.io/charg/argeros` from main. The required `ci` check runs `just lint` and `just test`.
