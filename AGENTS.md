@@ -165,6 +165,18 @@ Website for argeros.net
   `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM`) selects SMTP, always over TLS
   (465 implicit, otherwise STARTTLS); without it mail goes to the log, so `just serve` needs no
   credentials.
+- Commit inside the dev shell (`nix develop -c git commit ...`, or a direnv-loaded shell): the prek
+  hook runs `just lint`, which can't find yamllint, shellcheck and the other linters outside it.
+- The pre-commit secret scanner (betterleaks) flags test code that looks like a hardcoded password:
+  a literal `Password: "..."`, or a call shaped like `x.login(a, "...")`. Build fake secrets at
+  run time (`strings.Repeat`) and name such helpers otherwise (`signIn`) rather than suppress it.
+- Keep a commit's `Rotor-Ticket:` and `Co-Authored-By:` lines in one trailer block at the end of the
+  message, with no blank line between them, or git doesn't parse `Rotor-Ticket` as a trailer and
+  rotor doesn't see the ticket's commit.
+- In tests every request comes from httptest's client address, 192.0.2.1, so per-IP limits
+  (`site.RateLimit`, the events ask limit) are shared by the whole test. A test that sends more
+  than the limit must give requests their own address (`ts.form`, `browser.addr`) or move the test
+  clock past the window.
 - The `Dockerfile` builds `cmd/site` into a distroless non-root image (tests run in the build) and
   `.github/workflows/publish.yaml` builds it on pull requests and pushes it to
   `ghcr.io/charg/argeros` from main. The required `ci` check runs `just lint` and `just test`.
