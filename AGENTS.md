@@ -119,7 +119,11 @@ Website for argeros.net
   log shows an app request's route pattern (`GET /hosts/enroll/{token}`), never its path, so a
   secret may be a path segment; never log `r.URL` yourself. The client IP for an app is `site.ClientIP(r)` (X-Forwarded-For, trusted only from
   `-trusted-proxies`). The security headers allow same-origin scripts, styles and images only: no
-  inline scripts or styles.
+  inline scripts or styles. `cmd/site`'s server keeps `ReadTimeout` 30s (and `ReadHeaderTimeout`
+  10s) for every route; a handler that needs longer to read its body (the events editor's image
+  upload) extends its own deadline with `http.NewResponseController(w).SetReadDeadline` (ignoring
+  `http.ErrNotSupported`), using a named allowance in its package (`uploadReadTimeout`). Never
+  raise the server-wide timeouts.
 - Storage is one SQLite database, `<-data>/site.db` (`internal/store`, pure-Go `modernc.org/sqlite`).
   An app with tables implements `site.Migrator`: `Migrations()` returns its whole ordered schema
   history (version = index + 1), applied at startup under the app's name. Never edit or reorder a
