@@ -222,6 +222,39 @@ func TestEventsPageHeroAndTimeline(t *testing.T) {
 	}
 }
 
+// A cancelled upcoming event stays on the page, struck through with its banner, and takes no
+// Tag along; the page's og:image comes from the first event that is still on.
+func TestEventsPageCancelledUpcoming(t *testing.T) {
+	ts := newTestSite(t)
+	h := ts.hosts
+	a := draft("Bowling", time.Date(2026, 12, 17, 19, 15, 0, 0, copenhagen), h.Grace)
+	a.Image = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.jpg"
+	aID := ts.create(a)
+	b := draft("Choir", time.Date(2026, 12, 20, 16, 0, 0, 0, copenhagen), h.Chris)
+	b.Image = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.jpg"
+	ts.create(b)
+	c := draft("New year walk", time.Date(2027, 1, 8, 10, 0, 0, 0, copenhagen), h.Chris)
+	cID := ts.create(c)
+	for _, id := range []int64{aID, cID} {
+		if err := ts.repo.Cancel(context.Background(), id, testNow); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	body := ts.get("", "/events/").body
+	inOrder(t, body,
+		`<article class="hero cancelled"`, "This event is cancelled.", "Bowling",
+		`<li class="row"`, "Choir",
+		`<li class="row cancelled"`, "New year walk")
+	hero, _, _ := strings.Cut(body, "</article>")
+	if strings.Contains(hero, "Tag along") {
+		t.Error("a cancelled hero offers Tag along")
+	}
+	if want := `<meta property="og:image" content="https://argeros.net/events/images/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.jpg">`; !strings.Contains(body, want) {
+		t.Errorf("no %s in:\n%s", want, body)
+	}
+}
+
 func TestCountdown(t *testing.T) {
 	now := time.Date(2026, 12, 14, 19, 0, 0, 0, copenhagen)
 	for _, c := range []struct {
