@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"image"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -311,5 +312,67 @@ func TestEditorRefuses(t *testing.T) {
 	}
 	if res := ts.get("grace", "/events/admin/999"); res.StatusCode != http.StatusNotFound {
 		t.Errorf("editing a missing event: %s", res.Status)
+	}
+}
+
+// trickle is an upload from a slow connection: it hands over its data a chunk at a time.
+type trickle struct {
+	data  []byte
+	chunk int
+	every time.Duration
+}
+
+func (tr *trickle) Read(p []byte) (int, error) {
+	if len(tr.data) == 0 {
+		return 0, io.EOF
+	}
+	time.Sleep(tr.every)
+	n := copy(p[:min(len(p), tr.chunk)], tr.data)
+	tr.data = tr.data[n:]
+	return n, nil
+}
+
+// A host on a slow connection uploads an image that takes longer than the server's ReadTimeout,
+// which is right for every other request but not for the editor's.
+func TestSlowUploadOutlastsReadTimeout(t *testing.T) {
+	ts := newTestSite(t)
+	srv := httptest.NewUnstartedServer(ts.handler)
+	srv.Config.ReadTimeout = 200 * time.Millisecond
+	srv.Start()
+	t.Cleanup(srv.Close)
+
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	for k, vs := range eventFields(ts) {
+		for _, v := range vs {
+			_ = mw.WriteField(k, v)
+		}
+	}
+	fw, _ := mw.CreateFormFile("image", "IMG_0001.jpg")
+	_, _ = fw.Write(testJPEG(t, 400, 200, 0))
+	_ = mw.Close()
+	// About 600ms in all, three times the ReadTimeout.
+	chunk := body.Len()/12 + 1
+	req, err := http.NewRequest(http.MethodPost, srv.URL+"/events/admin/new",
+		&trickle{data: body.Bytes(), chunk: chunk, every: 50 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.ContentLength = int64(body.Len())
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	req.AddCookie(&http.Cookie{Name: "test_host", Value: "grace"})
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := client.Do(req)
+	if err != nil {
+		t.Fatalf("slow upload: %v", err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode != http.StatusSeeOther {
+		got, _ := io.ReadAll(res.Body)
+		t.Fatalf("slow upload: %s\n%s", res.Status, got)
+	}
+	if n := ts.count(); n != 1 {
+		t.Errorf("%d events saved, want 1", n)
 	}
 }
