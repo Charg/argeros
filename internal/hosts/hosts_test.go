@@ -78,6 +78,8 @@ func newTestSite(t *testing.T) *testSite {
 type browser struct {
 	site *testSite
 	jar  http.CookieJar
+	// addr is the client's address, httptest's default when empty.
+	addr string
 }
 
 func (ts *testSite) browser() *browser {
@@ -94,6 +96,9 @@ type response struct {
 func (b *browser) do(method, target string, body []byte, header ...string) response {
 	b.site.t.Helper()
 	req := httptest.NewRequest(method, origin+target, bytes.NewReader(body))
+	if b.addr != "" {
+		req.RemoteAddr = b.addr
+	}
 	if method != http.MethodGet && method != http.MethodHead {
 		req.Header.Set("Origin", origin)
 		req.Header.Set("Sec-Fetch-Site", "same-origin")
@@ -206,6 +211,49 @@ func TestLoginWithPasskey(t *testing.T) {
 	if res := b.do(http.MethodGet, "/hosts/login?next=/guarded/secret", nil); res.StatusCode != http.StatusSeeOther ||
 		res.Header.Get("Location") != "/guarded/secret" {
 		t.Errorf("login page when signed in: %s %s", res.Status, res.Header.Get("Location"))
+	}
+}
+
+func TestBeginsAreRateLimited(t *testing.T) {
+	ts := newTestSite(t)
+	link := "/hosts/enroll/" + ts.enroll("Grace", "grace@example.com")
+	b := ts.browser()
+	ceremonies := func() int { return ts.count(`SELECT count(*) FROM hosts_ceremonies`) }
+
+	// Sign-in and enrolment begins share one limit.
+	for i := range beginLimit {
+		target := "/hosts/login/begin"
+		if i%2 == 1 {
+			target = link + "/begin"
+		}
+		if res := b.do(http.MethodPost, target, nil); res.StatusCode != http.StatusOK {
+			t.Fatalf("begin %d (%s): %s %s", i+1, target, res.Status, res.body)
+		}
+	}
+	before := ceremonies()
+	for _, target := range []string{"/hosts/login/begin", link + "/begin"} {
+		res := b.do(http.MethodPost, target, nil)
+		if res.StatusCode != http.StatusTooManyRequests || res.Header.Get("Retry-After") == "" {
+			t.Errorf("%s past the limit: %s, Retry-After %q", target, res.Status, res.Header.Get("Retry-After"))
+		}
+	}
+	if n := ceremonies(); n != before {
+		t.Errorf("%d ceremonies after limited begins, want %d", n, before)
+	}
+
+	// Another client still gets its options, and finishes aren't limited.
+	other := ts.browser()
+	other.addr = "203.0.113.9:4000"
+	var options protocol.CredentialAssertion
+	other.do(http.MethodPost, "/hosts/login/begin", nil).decode(t, &options)
+	if res := b.do(http.MethodPost, "/hosts/login/finish", []byte("{}")); res.StatusCode == http.StatusTooManyRequests {
+		t.Errorf("finish limited: %s", res.Status)
+	}
+
+	// A minute on, the first client may begin again.
+	ts.clock = ts.clock.Add(time.Minute)
+	if res := b.do(http.MethodPost, "/hosts/login/begin", nil); res.StatusCode != http.StatusOK {
+		t.Errorf("begin after a minute: %s", res.Status)
 	}
 }
 

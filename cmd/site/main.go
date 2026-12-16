@@ -20,6 +20,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 	_ "time/tzdata" // -tz works in an image with no zoneinfo
@@ -168,20 +169,27 @@ func apps(h *hosts.Hosts) []site.App {
 }
 
 // newHandler opens the store in c.dataDir, creating it if needed, and builds the site's handler
-// on it. The caller closes the store.
-func newHandler(ctx context.Context, c config, mailer mail.Mailer, logger *slog.Logger) (http.Handler, *store.Store, error) {
+// on it, and returns the apps with work of their own to run. The caller closes the store.
+func newHandler(ctx context.Context, c config, mailer mail.Mailer, logger *slog.Logger) (http.Handler, *store.Store, []site.Runner, error) {
 	st, err := store.Open(ctx, c.dataDir)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	hs, err := hosts.New(st, c.baseURL)
 	if err != nil {
 		_ = st.Close()
-		return nil, nil, err
+		return nil, nil, nil, err
+	}
+	mounted := apps(hs)
+	var runners []site.Runner
+	for _, app := range mounted {
+		if r, ok := app.(site.Runner); ok {
+			runners = append(runners, r)
+		}
 	}
 	h, err := site.New(ctx, site.Config{
 		Static: argeros.Static,
-		Apps:   apps(hs),
+		Apps:   mounted,
 		Deps: site.Deps{
 			Store:    st,
 			Mailer:   mailer,
@@ -195,9 +203,9 @@ func newHandler(ctx context.Context, c config, mailer mail.Mailer, logger *slog.
 	})
 	if err != nil {
 		_ = st.Close()
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	return h, st, nil
+	return h, st, runners, nil
 }
 
 // newMailer is the mailer the environment configures: SMTP with SMTP_HOST set, the log without.
@@ -220,11 +228,19 @@ func run(ctx context.Context, c config, logger *slog.Logger) (err error) {
 	if err != nil {
 		return err
 	}
-	handler, st, err := newHandler(ctx, c, mailer, logger)
+	handler, st, runners, err := newHandler(ctx, c, mailer, logger)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, st.Close()) }()
+	// The apps' own work (reminders) stops with the server, before the store closes.
+	work, stopWork := context.WithCancel(ctx)
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	defer stopWork()
+	for _, r := range runners {
+		wg.Go(func() { r.Run(work) })
+	}
 
 	srv := &http.Server{
 		Handler:           handler,

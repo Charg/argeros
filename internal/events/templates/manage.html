@@ -1,0 +1,29 @@
+{{define "content"}}
+<h1>Your request</h1>
+{{template "card" .Event}}
+<p class="state" role="status">{{.State}}</p>
+{{- if .Open}}
+{{- with .Request}}
+<form class="actions" method="post" action="/events/r/{{$.Token}}">
+{{- if .Live}}
+{{- if eq .Level "tag_along"}}
+<button class="quiet" type="submit" name="action" value="interested">Just interested instead</button>
+{{- else}}
+<button class="quiet" type="submit" name="action" value="tag_along">Tag along instead</button>
+{{- end}}
+{{- end}}
+{{- if .Public}}
+<button class="quiet" type="submit" name="action" value="private">Hide my initial</button>
+{{- else}}
+<button class="quiet" type="submit" name="action" value="public">Show my initial</button>
+{{- end}}
+{{- if .Live}}
+<button type="submit" name="action" value="withdraw">Withdraw</button>
+{{- else}}
+<button type="submit" name="action" value="rejoin">Ask again</button>
+{{- end}}
+</form>
+<p class="hint">You're asking as {{.Name}}. {{if .Public}}Your initial shows on the event once you're in.{{else}}Only Chris and Grace see that you asked.{{end}}</p>
+{{- end}}
+{{- end}}
+{{end}}

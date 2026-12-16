@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"argeros.net/internal/site"
 )
 
 // formTime is how a datetime-local input reads and writes a time.
@@ -15,7 +17,9 @@ const formTime = "2006-01-02T15:04"
 
 // form is the event editor's fields, as the host typed them.
 type form struct {
-	Title, Blurb   string
+	Title, Blurb string
+	// Emoji is the chosen quick pick, or the emoji typed in, which wins.
+	Emoji          string
 	Start, End     string
 	VenueName      string
 	VenueAddress   string
@@ -25,6 +29,8 @@ type form struct {
 	Image    string
 	ImageAlt string
 	HostIDs  []int64
+	// Notify tells the people coming about changes to the time, venue or meeting details.
+	Notify bool
 }
 
 type hostChoice struct {
@@ -42,6 +48,35 @@ type formPage struct {
 	Errors    Invalid
 	// Preview is the event's public card, as it would look saved.
 	Preview *card
+	// People are everyone who asked to come, in every state.
+	People []person
+	// Coming is how many of them are coming, to offer to notify.
+	Coming int
+}
+
+// emojiPicks are the editor's quick picks for an event's emoji.
+var emojiPicks = []string{"🎳", "🍜", "🍕", "🎬", "🥾", "🍻", "🎲", "🎂", "🎨", "🎤", "🏖️", "🎉"}
+
+type emojiPick struct {
+	Emoji   string
+	Checked bool
+}
+
+// EmojiPicks are the quick picks, with the form's emoji chosen.
+func (p formPage) EmojiPicks() []emojiPick {
+	picks := make([]emojiPick, len(emojiPicks))
+	for i, e := range emojiPicks {
+		picks[i] = emojiPick{Emoji: e, Checked: e == p.Form.Emoji}
+	}
+	return picks
+}
+
+// OtherEmoji is the form's emoji when it isn't a quick pick, for the field to type one in.
+func (p formPage) OtherEmoji() string {
+	if slices.Contains(emojiPicks, p.Form.Emoji) {
+		return ""
+	}
+	return p.Form.Emoji
 }
 
 func (p formPage) Action() string {
@@ -92,9 +127,9 @@ func (a *App) editEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f := form{
-		Title: e.Title, Blurb: e.Blurb, Start: e.Start.In(a.loc).Format(formTime),
+		Title: e.Title, Emoji: e.Emoji, Blurb: e.Blurb, Start: e.Start.In(a.loc).Format(formTime),
 		VenueName: e.VenueName, VenueAddress: e.VenueAddress, MeetingDetails: e.MeetingDetails,
-		Image: e.Image, ImageAlt: e.ImageAlt,
+		Image: e.Image, ImageAlt: e.ImageAlt, Notify: true,
 	}
 	if !e.End.IsZero() {
 		f.End = e.End.In(a.loc).Format(formTime)
@@ -144,7 +179,7 @@ func (a *App) renderForm(w http.ResponseWriter, r *http.Request, status int, p f
 	}
 	if d != nil && !d.Start.IsZero() {
 		pub := Public{
-			ID: p.ID, Title: d.Title, Blurb: d.Blurb, Start: d.Start, End: d.End, VenueName: d.VenueName,
+			ID: p.ID, Title: d.Title, Emoji: d.Emoji, Blurb: d.Blurb, Start: d.Start, End: d.End, VenueName: d.VenueName,
 			VenueAddress: d.VenueAddress, Image: d.Image, ImageAlt: d.ImageAlt, Capacity: d.Capacity, Status: Scheduled,
 		}
 		if p.Cancelled {
@@ -160,7 +195,22 @@ func (a *App) renderForm(w http.ResponseWriter, r *http.Request, status int, p f
 	}
 	title := "New event"
 	if p.ID != 0 {
-		title = "Edit " + p.Form.Title
+		title = "Edit " + Public{Title: p.Form.Title, Emoji: p.Form.Emoji}.Name()
+		list, err := a.repo.Requests(r.Context(), p.ID)
+		if err != nil {
+			a.fail(w, r, "listing requests", err)
+			return
+		}
+		host, _ := a.deps.Hosts.Current(r)
+		if p.People, err = a.people(r.Context(), list, host, "", false); err != nil {
+			a.fail(w, r, "listing requests", err)
+			return
+		}
+		for _, q := range list {
+			if q.Coming() && !p.Cancelled {
+				p.Coming++
+			}
+		}
 	}
 	p.Meta = a.meta(r, title, "")
 	a.render(w, r, status, "form", p)
@@ -193,6 +243,11 @@ func (a *App) readForm(r *http.Request) (form, Invalid, error) {
 		MeetingDetails: strings.TrimSpace(r.PostFormValue("meeting_details")),
 		Capacity:       strings.TrimSpace(r.PostFormValue("capacity")),
 		ImageAlt:       strings.TrimSpace(r.PostFormValue("image_alt")),
+		Notify:         r.PostFormValue("notify") != "",
+	}
+	// The emoji typed in wins over a quick pick.
+	if f.Emoji = strings.TrimSpace(r.PostFormValue("emoji")); f.Emoji == "" {
+		f.Emoji = r.PostFormValue("emoji_pick")
 	}
 	for _, v := range r.PostForm["hosts"] {
 		if id, err := strconv.ParseInt(v, 10, 64); err == nil {
@@ -236,7 +291,7 @@ func upperFirst(s string) string {
 func (a *App) parseForm(f form, hosts []Host) (Draft, error) {
 	invalid := Invalid{}
 	d := Draft{
-		Title: f.Title, Blurb: f.Blurb, VenueName: f.VenueName, VenueAddress: f.VenueAddress,
+		Title: f.Title, Emoji: f.Emoji, Blurb: f.Blurb, VenueName: f.VenueName, VenueAddress: f.VenueAddress,
 		MeetingDetails: f.MeetingDetails, Image: f.Image, ImageAlt: f.ImageAlt,
 	}
 	var err error
@@ -330,13 +385,33 @@ func (a *App) saveEvent(w http.ResponseWriter, r *http.Request) {
 		a.logger.InfoContext(r.Context(), "host created an event", "host", host.Name, "event", id)
 	} else {
 		a.logger.InfoContext(r.Context(), "host edited an event", "host", host.Name, "event", id)
+		if f.Notify && !old.Cancelled() {
+			a.notifyEdit(r, old, host)
+		}
 	}
 	http.Redirect(w, r, "/events/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
+}
+
+// notifyEdit tells the people coming to old what a host's edit changed.
+func (a *App) notifyEdit(r *http.Request, old Event, host site.Host) {
+	e, err := a.repo.Get(r.Context(), old.ID)
+	if err == nil {
+		var n int
+		n, err = a.notifyChange(r.Context(), old, e, host)
+		if n > 0 {
+			a.logger.InfoContext(r.Context(), "told people of a change", "event", e.ID, "emails", n)
+		}
+	}
+	if err != nil {
+		a.logger.ErrorContext(r.Context(), "telling people of a change", "event", old.ID, "err", err)
+	}
 }
 
 type cancelPage struct {
 	Meta  meta
 	Event card
+	// Coming is how many people will be told.
+	Coming int
 }
 
 // confirmCancel asks whether to cancel event {id}.
@@ -349,7 +424,12 @@ func (a *App) confirmCancel(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/events/"+strconv.FormatInt(e.ID, 10), http.StatusSeeOther)
 		return
 	}
-	a.render(w, r, http.StatusOK, "cancel", cancelPage{Meta: a.meta(r, "Cancel "+e.Title, ""), Event: a.card(e.Public)})
+	coming, err := a.coming(r.Context(), e.ID)
+	if err != nil {
+		a.fail(w, r, "counting who's coming", err)
+		return
+	}
+	a.render(w, r, http.StatusOK, "cancel", cancelPage{Meta: a.meta(r, "Cancel "+e.Name(), ""), Event: a.card(e.Public), Coming: len(coming)})
 }
 
 // cancel calls event {id} off. It stays on the site, marked cancelled.
@@ -364,5 +444,13 @@ func (a *App) cancel(w http.ResponseWriter, r *http.Request) {
 	}
 	host, _ := a.deps.Hosts.Current(r)
 	a.logger.InfoContext(r.Context(), "host cancelled an event", "host", host.Name, "event", e.ID)
+	if !e.Cancelled() {
+		e.Status = Cancelled
+		n, err := a.notifyCancel(r.Context(), e, host)
+		if err != nil {
+			a.logger.ErrorContext(r.Context(), "telling people of a cancellation", "event", e.ID, "err", err)
+		}
+		a.logger.InfoContext(r.Context(), "told people of a cancellation", "event", e.ID, "emails", n)
+	}
 	http.Redirect(w, r, "/events/admin", http.StatusSeeOther)
 }

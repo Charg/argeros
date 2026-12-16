@@ -75,6 +75,15 @@ type App interface {
 	Register(mux *http.ServeMux, deps Deps)
 }
 
+// Runner is an App with work of its own besides serving requests, such as a ticker that sends
+// reminders. cmd/site runs it once the app is registered, until the server shuts down, and waits
+// for it before closing the store. The site runs a single replica, so the work happens once.
+type Runner interface {
+	App
+	// Run works until ctx ends.
+	Run(ctx context.Context)
+}
+
 // Migrator is an App with tables in the store. New applies its migrations, under its name, before
 // registering it; see store.Store.Migrate.
 type Migrator interface {

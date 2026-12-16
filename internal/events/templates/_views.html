@@ -1,0 +1,7 @@
+{{/* views is the events page's List | Calendar switch; . is the current view, "list" or "calendar". */}}
+{{define "views"}}
+<nav class="views" aria-label="View">
+<a href="/events/"{{if eq . "list"}} aria-current="page"{{end}}>List</a>
+<a href="/events/?view=calendar"{{if eq . "calendar"}} aria-current="page"{{end}}>Calendar</a>
+</nav>
+{{end}}

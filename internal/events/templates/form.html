@@ -1,6 +1,6 @@
 {{define "content"}}
 <p><a href="/events/admin">← All events</a></p>
-<h1>{{if .ID}}Edit {{.Form.Title}}{{else}}New event{{end}}</h1>
+<h1>{{if .ID}}Edit {{template "name" .Form}}{{else}}New event{{end}}</h1>
 {{- if .Cancelled}}
 <p class="banner" role="status">This event is cancelled.</p>
 {{- end}}
@@ -15,6 +15,19 @@
 <input id="title" name="title" value="{{.Title}}" required maxlength="200"{{with $.Errors.title}} aria-invalid="true" aria-describedby="title-error"{{end}}>
 {{- with $.Errors.title}}<p class="error" id="title-error">{{.}}</p>{{end}}
 </div>
+
+<fieldset class="field"{{with $.Errors.emoji}} aria-describedby="emoji-error"{{end}}>
+<legend>Emoji <span class="hint">(optional)</span></legend>
+<div class="picks">
+<label class="pick"><input type="radio" name="emoji_pick" value=""{{if not .Emoji}} checked{{end}}><span class="none">None</span></label>
+{{- range $.EmojiPicks}}
+<label class="pick"><input type="radio" name="emoji_pick" value="{{.Emoji}}"{{if .Checked}} checked{{end}}><span>{{.Emoji}}</span></label>
+{{- end}}
+</div>
+<label for="emoji">Or another emoji <span class="hint">(type or paste one; it wins over the picks)</span></label>
+<input id="emoji" name="emoji" value="{{$.OtherEmoji}}" maxlength="40" autocomplete="off"{{with $.Errors.emoji}} aria-invalid="true" aria-describedby="emoji-error"{{end}}>
+{{- with $.Errors.emoji}}<p class="error" id="emoji-error">{{.}}</p>{{end}}
+</fieldset>
 
 <div class="field">
 <label for="blurb">What's the plan?</label>
@@ -79,6 +92,9 @@
 </div>
 {{- end}}
 
+{{- if .Coming}}
+<label class="check notify"><input type="checkbox" name="notify" value="1"{{if .Form.Notify}} checked{{end}}> Notify {{.Coming}} {{if eq .Coming 1}}person{{else}}people{{end}}? <span class="hint">(if you change the time, venue or meeting details)</span></label>
+{{- end}}
 <div class="actions">
 <button type="submit" name="action" value="save">{{if .ID}}Save changes{{else}}Post event{{end}}</button>
 <button class="quiet" type="submit" name="action" value="preview" formnovalidate>Preview</button>
@@ -89,6 +105,19 @@
 <section class="preview" aria-labelledby="preview">
 <h2 id="preview">Preview</h2>
 {{template "card" .}}
+</section>
+{{- end}}
+
+{{- if .ID}}
+<section aria-labelledby="people">
+<h2 id="people">Who asked</h2>
+{{- if .People}}
+<ul class="rows">
+{{- range .People}}{{template "person" .}}{{end}}
+</ul>
+{{- else}}
+<p class="empty">No one yet.</p>
+{{- end}}
 </section>
 {{- end}}
 

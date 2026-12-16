@@ -81,6 +81,20 @@ Website for argeros.net
   sheets with CSS animations. `index.html` needs an element per layer, in the order `cmd/scene`
   lists them. Never edit these files by hand: change the drawing code and rerun `just scene`;
   `go test ./...` fails while they are stale.
+- `cmd/scene` also draws the events pages' pixel art (`cmd/scene/props.go`, `props`) into
+  `internal/events/static/pixel/`: `<name>.png` and `<name>-night.png` per prop (`date`, `pin`,
+  `board`), and `pixel.css`, which gives each a `.px-<name>` class (`--w`/`--h` in art pixels;
+  the date tile's month and day areas as `--head-*`/`--body-*`) to put beside `.px` (sized by
+  `--px`, 3px by default) and switches to the night PNGs under `prefers-color-scheme: dark`: the
+  events pages follow the visitor's OS, not sunset. Same rule: never edit them by hand, rerun
+  `just scene` (check the art with `just scene -props-preview .scratch/props.png`).
+- `/events/` shows the next event as the `hero` and the rest as timeline `row`s by month
+  (`templates/_timeline.html`); an event's pixel date tile is the `tile` partial, sized by
+  `--px` and with its month and day placed on pixel.css's `--head-*`/`--body-*` areas. The
+  compact `card` partial is for the manage page and the editor's preview. Dates, weekdays and the
+  countdown are computed in Go on `card` (`a.card`, in `deps.Location`), never in templates.
+  `/events/?view=calendar&month=YYYY-MM` is the same handler's month grid (`calendarview.go`,
+  `Repo.Between`); both views carry the `views` switch partial.
 - `assets/site.js` switches the scene to night when the sun has set where we live and shows our
   local time. Where that is lives in the `data-` attributes on `.scene` in `index.html` (place,
   time zone, latitude, longitude). `?time=day` or `?time=night` forces one.
@@ -95,13 +109,18 @@ Website for argeros.net
   implementing `site.App` (`internal/site`): a name, a path prefix of its own (`/events/`), and
   `Register`, which adds its routes, with full paths, to a mux given `site.Deps`. Mount it with one
   line in `apps()` in `cmd/site/main.go`. Shared dependencies go in `site.Deps`, nowhere else.
+  An app with background work (a ticker) implements `site.Runner`: `cmd/site` runs `Run(ctx)`
+  until shutdown and waits for it before closing the store. The site is a single replica, so
+  work that must happen once records that it has in the store (as the events reminders do).
   Host-only pages and endpoints go through `deps.Hosts` (`internal/hosts`, passkey sign-in at
   `/hosts/login`): wrap the handler in `deps.Hosts.RequireHost` (it also refuses cross-origin
   POSTs) and read who it is with `deps.Hosts.Current(r)`. Never check the session cookie
   yourself. Hosts are added only by `site enroll-host` (see README), never by a page. The request
   log shows an app request's route pattern (`GET /hosts/enroll/{token}`), never its path, so a
   secret may be a path segment; never log `r.URL` yourself. The client IP for an app is `site.ClientIP(r)` (X-Forwarded-For, trusted only from
-  `-trusted-proxies`). The security headers allow same-origin scripts, styles and images only: no
+  `-trusted-proxies`). A public endpoint that writes (no sign-in) goes behind a `site.RateLimit`
+  (`site.NewRateLimit(n, per).Handler`, in memory, per client IP; 429 with `Retry-After`), as the
+  hosts app's passkey begins do. The security headers allow same-origin scripts, styles and images only: no
   inline scripts or styles.
 - Storage is one SQLite database, `<-data>/site.db` (`internal/store`, pure-Go `modernc.org/sqlite`).
   An app with tables implements `site.Migrator`: `Migrations()` returns its whole ordered schema
@@ -117,6 +136,26 @@ Website for argeros.net
   Hosts manage events at `/events/admin`. Uploaded images only ever reach disk through
   `saveImage` (decoded and re-encoded, so no EXIF/GPS survives), under random names in
   `<data>/events/images/`.
+- Friends ask to come to an event (`events.Request`, `internal/events/requests.go`) without accounts:
+  they confirm by an emailed link (`/events/c/{token}`) and manage their request by a secret link
+  (`/events/r/{token}`). A request holds a name and an email: public pages only ever get a
+  `Turnout` (initials of public, coming requests, and counts), never a `Request`. Friends' POSTs go
+  through the app's `csrf` handler. A link token is 32 random bytes and only its SHA-256 is stored;
+  every email to a friend mints a fresh manage token (`Repo.ManageToken`), and old ones keep working.
+- A request changes only through `Repo` (`Confirm`, `Manage` for the friend, `Decide` for one of
+  the event's hosts), which returns a `Change`; the handler then calls `a.changed`, the one place
+  that decides which emails a change sends (host notices, the friend's approval). Declining sends
+  nothing, and a friend's manage page reads a declined tag-along as pending.
+- Friends who are coming are emailed by `internal/events/notices.go`: the approval (meeting
+  details and an `invite.ics`, `METHOD:PUBLISH`, `UID` `event-<id>@<host>`), the change notice
+  the editor offers, the cancellation, and the reminder at 08:00 in `deps.Location` on the day
+  (`App.Run`, recorded in `reminded_at`). Interested people never get meeting details.
+- An event is named to people by `Public.Name()` ("🎳 Bowling", or the bare title): page titles,
+  og:title, email subjects and bodies, the invite's `SUMMARY`. Templates use the `name` partial
+  (`templates/_name.html`), which hides the emoji from screen readers. Never join the emoji and
+  title yourself; `Title` alone is only for the editor's title field.
+- Emails from the events app are built as an `email` (`internal/events/mails.go`): plain text and
+  HTML from the same fields. One to a friend carries their manage link and a `Why` line.
 - Apps send email through `deps.Mailer` (`internal/mail`), never SMTP directly. `SMTP_HOST` (with
   `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM`) selects SMTP, always over TLS
   (465 implicit, otherwise STARTTLS); without it mail goes to the log, so `just serve` needs no

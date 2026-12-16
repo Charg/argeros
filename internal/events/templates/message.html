@@ -1,0 +1,11 @@
+{{define "content"}}
+<h1>{{.Meta.Title}}</h1>
+{{- range .Lines}}
+<p>{{.}}</p>
+{{- end}}
+{{- with .Event}}
+<p><a href="/events/{{.ID}}">Back to {{template "name" .}}</a></p>
+{{- else}}
+<p><a href="/events/">See everything we're up to</a></p>
+{{- end}}
+{{end}}

@@ -38,6 +38,50 @@ CREATE TABLE events_hosts (
 	PRIMARY KEY (event_id, host_id)
 );
 CREATE INDEX events_hosts_host ON events_hosts (host_id)`,
+	// 2: friends' requests to come. A request's secrets (its confirmation token, its manage tokens)
+	// are stored as their SHA-256; an attempt's key is the SHA-256 of what it limits ("ip:...").
+	`CREATE TABLE events_requests (
+	id                 INTEGER PRIMARY KEY,
+	event_id           INTEGER NOT NULL REFERENCES events_events (id) ON DELETE CASCADE,
+	name               TEXT    NOT NULL,
+	email              TEXT    NOT NULL,
+	level              TEXT    NOT NULL CHECK (level IN ('tag_along', 'interested')),
+	public             INTEGER NOT NULL DEFAULT 0,
+	status             TEXT    NOT NULL DEFAULT 'unconfirmed'
+		CHECK (status IN ('unconfirmed', 'pending', 'approved', 'declined', 'withdrawn')),
+	confirm_hash       BLOB    UNIQUE,
+	confirm_expires_at INTEGER,
+	created_at         INTEGER NOT NULL,
+	updated_at         INTEGER NOT NULL,
+	confirmed_at       INTEGER,
+	UNIQUE (event_id, email)
+);
+CREATE INDEX events_requests_status ON events_requests (status, event_id);
+CREATE TABLE events_manage_tokens (
+	hash       BLOB    PRIMARY KEY,
+	request_id INTEGER NOT NULL REFERENCES events_requests (id) ON DELETE CASCADE,
+	created_at INTEGER NOT NULL
+);
+CREATE INDEX events_manage_tokens_request ON events_manage_tokens (request_id);
+CREATE TABLE events_attempts (
+	key BLOB    NOT NULL,
+	at  INTEGER NOT NULL
+);
+CREATE INDEX events_attempts_key ON events_attempts (key, at)`,
+	// 3: hosts' decisions on requests (decided_by is NULL for a trusted friend's automatic
+	// approval), and the trusted friends, whose tag-alongs need no host.
+	`ALTER TABLE events_requests ADD COLUMN decided_by INTEGER REFERENCES hosts_hosts (id);
+ALTER TABLE events_requests ADD COLUMN decided_at INTEGER;
+CREATE TABLE events_trusted (
+	email    TEXT    PRIMARY KEY,
+	name     TEXT    NOT NULL,
+	added_by INTEGER REFERENCES hosts_hosts (id),
+	added_at INTEGER NOT NULL
+)`,
+	// 4: when an approved tag-along was sent the morning-of reminder.
+	`ALTER TABLE events_requests ADD COLUMN reminded_at INTEGER`,
+	// 5: an event's emoji, shown with its title; '' for none.
+	`ALTER TABLE events_events ADD COLUMN emoji TEXT NOT NULL DEFAULT ''`,
 }
 
 // Status is whether an event is still on.
@@ -62,6 +106,8 @@ type Host struct {
 type Public struct {
 	ID    int64
 	Title string
+	// Emoji is one emoji shown with the title, or "".
+	Emoji string
 	Blurb string
 	Start time.Time
 	// End is zero when the event has no set end.
@@ -77,8 +123,23 @@ type Public struct {
 	Hosts    []Host
 }
 
+// Name is the event as it is named to people: its emoji and title ("🎳 Bowling"), or its title
+// alone. Pages, link previews and emails name an event with Name (templates with the "name"
+// partial, templates/_name.html), never by putting the emoji and title together themselves.
+func (e Public) Name() string {
+	if e.Emoji == "" {
+		return e.Title
+	}
+	return e.Emoji + " " + e.Title
+}
+
 // Cancelled reports whether the event is off.
 func (e Public) Cancelled() bool { return e.Status == Cancelled }
+
+// Open reports whether friends may still ask to come at now: the event is on and hasn't passed.
+func (e Public) Open(now time.Time) bool {
+	return !e.Cancelled() && now.Before(e.Start.Add(UpcomingGrace))
+}
 
 // Event is an event with its private meeting details, for the hosts.
 type Event struct {
@@ -90,6 +151,7 @@ type Event struct {
 // Draft is what a host writes to create or change an event.
 type Draft struct {
 	Title          string
+	Emoji          string
 	Blurb          string
 	Start, End     time.Time
 	VenueName      string
@@ -123,6 +185,10 @@ func (d *Draft) Validate() error {
 	d.Title = strings.TrimSpace(d.Title)
 	if d.Title == "" {
 		v["title"] = "Give it a title."
+	}
+	d.Emoji = strings.TrimSpace(d.Emoji)
+	if d.Emoji != "" && !isEmoji(d.Emoji) {
+		v["emoji"] = "Just one emoji, or none."
 	}
 	if d.Start.IsZero() {
 		v["start"] = "When does it start?"
@@ -179,9 +245,9 @@ func (r *Repo) Create(ctx context.Context, d Draft, now time.Time) (int64, error
 	defer func() { _ = tx.Rollback() }()
 	var id int64
 	err = tx.QueryRowContext(ctx, `INSERT INTO events_events
-	(title, blurb, starts_at, ends_at, venue_name, venue_address, image, image_alt, meeting_details, capacity, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-		d.Title, d.Blurb, d.Start.Unix(), nullTime(d.End), d.VenueName, d.VenueAddress, d.Image, d.ImageAlt,
+	(title, emoji, blurb, starts_at, ends_at, venue_name, venue_address, image, image_alt, meeting_details, capacity, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+		d.Title, d.Emoji, d.Blurb, d.Start.Unix(), nullTime(d.End), d.VenueName, d.VenueAddress, d.Image, d.ImageAlt,
 		d.MeetingDetails, nullInt(d.Capacity), now.Unix(), now.Unix()).Scan(&id)
 	if err != nil {
 		return 0, fmt.Errorf("events: create: %w", err)
@@ -202,10 +268,10 @@ func (r *Repo) Update(ctx context.Context, id int64, d Draft, now time.Time) err
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	res, err := tx.ExecContext(ctx, `UPDATE events_events SET title = ?, blurb = ?, starts_at = ?, ends_at = ?,
+	res, err := tx.ExecContext(ctx, `UPDATE events_events SET title = ?, emoji = ?, blurb = ?, starts_at = ?, ends_at = ?,
 	venue_name = ?, venue_address = ?, image = ?, image_alt = ?, meeting_details = ?, capacity = ?, updated_at = ?
 WHERE id = ?`,
-		d.Title, d.Blurb, d.Start.Unix(), nullTime(d.End), d.VenueName, d.VenueAddress, d.Image, d.ImageAlt,
+		d.Title, d.Emoji, d.Blurb, d.Start.Unix(), nullTime(d.End), d.VenueName, d.VenueAddress, d.Image, d.ImageAlt,
 		d.MeetingDetails, nullInt(d.Capacity), now.Unix(), id)
 	if err != nil {
 		return fmt.Errorf("events: update %d: %w", id, err)
@@ -244,7 +310,7 @@ func (r *Repo) Cancel(ctx context.Context, id int64, now time.Time) error {
 }
 
 // publicColumns are the columns of Public, in scanPublic's order. Never add meeting_details.
-const publicColumns = `id, title, blurb, starts_at, ends_at, venue_name, venue_address, image, image_alt, capacity, status`
+const publicColumns = `id, title, blurb, starts_at, ends_at, venue_name, venue_address, image, image_alt, capacity, status, emoji`
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -253,7 +319,7 @@ func scanPublic(row scanner, extra ...any) (Public, error) {
 	var start int64
 	var end, capacity sql.NullInt64
 	dest := append([]any{&e.ID, &e.Title, &e.Blurb, &start, &end, &e.VenueName, &e.VenueAddress, &e.Image, &e.ImageAlt,
-		&capacity, &e.Status}, extra...)
+		&capacity, &e.Status, &e.Emoji}, extra...)
 	if err := row.Scan(dest...); err != nil {
 		return Public{}, err
 	}
@@ -308,6 +374,12 @@ func (r *Repo) Upcoming(ctx context.Context, now time.Time) ([]Public, error) {
 func (r *Repo) Past(ctx context.Context, now time.Time, limit int) ([]Public, error) {
 	return r.list(ctx, `WHERE status = 'scheduled' AND starts_at < ? ORDER BY starts_at DESC, id DESC LIMIT ?`,
 		now.Add(-UpcomingGrace).Unix(), limit)
+}
+
+// Between is the events starting at or after from and before to, cancelled ones too, soonest
+// first.
+func (r *Repo) Between(ctx context.Context, from, to time.Time) ([]Public, error) {
+	return r.list(ctx, `WHERE starts_at >= ? AND starts_at < ? ORDER BY starts_at, id`, from.Unix(), to.Unix())
 }
 
 // All is every event, cancelled ones too, latest first, for the hosts.

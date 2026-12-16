@@ -4,7 +4,7 @@
 {{- if .Cancelled}}
 <p class="banner" role="status">This event is cancelled.</p>
 {{- end}}
-<h1>{{.Title}}</h1>
+<h1>{{template "name" .}}</h1>
 {{- if .Image}}
 <img src="/events/images/{{.Image}}" alt="{{.ImageAlt}}">
 {{- end}}
@@ -12,10 +12,47 @@
 {{- with .Blurb}}
 <p class="blurb">{{.}}</p>
 {{- end}}
+{{template "turnout" .Turnout}}
 {{- if $.Meta.Host}}
 <p><a class="button" href="/events/admin/{{.ID}}">Edit</a></p>
 {{- end}}
 </article>
+{{- if .Open}}
+<details class="ask" id="tag-along"{{if $.AskOpen}} open{{end}}>
+<summary class="button">Tag along</summary>
+{{- if $.Errors}}
+<p class="error" role="alert">Some of this needs fixing: see below.</p>
+{{- end}}
+<form class="editor ask-form" method="post" action="/events/ask/{{.ID}}">
+{{- with $.Ask}}
+<fieldset class="field choices">
+<legend>How would you like to tag along?</legend>
+<div class="choice-tiles">
+<label class="choice"><input type="radio" name="level" value="tag_along"{{if ne .Level "interested"}} checked{{end}}><span class="choice-title"><span aria-hidden="true">🙋</span> I'd like to come</span><span class="choice-hint">A host confirms, then we email you the details</span></label>
+<label class="choice"><input type="radio" name="level" value="interested"{{if eq .Level "interested"}} checked{{end}}><span class="choice-title"><span aria-hidden="true">👀</span> Keep me posted</span><span class="choice-hint">We'll email you if anything changes</span></label>
+</div>
+</fieldset>
+<div class="field">
+<label for="name">Your name</label>
+<input id="name" name="name" value="{{.Name}}" required maxlength="100" autocomplete="name"{{with $.Errors.name}} aria-invalid="true" aria-describedby="name-error"{{end}}>
+{{- with $.Errors.name}}<p class="error" id="name-error">{{.}}</p>{{end}}
+</div>
+<div class="field">
+<label for="email">Your email</label>
+<input id="email" name="email" type="email" value="{{.Email}}" required maxlength="254" autocomplete="email" aria-describedby="email-hint{{if $.Errors.email}} email-error{{end}}"{{if $.Errors.email}} aria-invalid="true"{{end}}>
+<p class="hint" id="email-hint">Only Chris and Grace see your name and email. We'll email you a link to confirm.</p>
+{{- with $.Errors.email}}<p class="error" id="email-error">{{.}}</p>{{end}}
+</div>
+<label class="check"><input type="checkbox" name="public" value="1"{{if .Public}} checked{{end}}> Show my initial publicly</label>
+<div class="hp" aria-hidden="true">
+<label for="website">Leave this empty</label>
+<input id="website" name="website" tabindex="-1" autocomplete="off">
+</div>
+{{- end}}
+<div class="actions"><button type="submit">Ask to come</button></div>
+</form>
+</details>
+{{- end}}
 {{- end}}
 <p><a href="/events/">See everything we're up to</a></p>
 {{end}}

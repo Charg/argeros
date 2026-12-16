@@ -1,0 +1,64 @@
+{{define "content"}}
+<div class="heading">
+<h1>What we're up to</h1>
+{{template "views" "calendar"}}
+</div>
+
+<section class="calendar" aria-labelledby="month">
+<div class="cal-head">
+<a class="cal-step" href="/events/?view=calendar&month={{.Prev}}" rel="prev"><span aria-hidden="true">←</span><span class="sr-only">Previous month</span></a>
+<h2 id="month">{{.Month}}</h2>
+<a class="cal-step" href="/events/?view=calendar&month={{.Next}}" rel="next"><span aria-hidden="true">→</span><span class="sr-only">Next month</span></a>
+</div>
+<table class="cal">
+<caption class="sr-only">{{.Month}}</caption>
+<thead><tr>
+<th scope="col"><abbr title="Monday">Mon</abbr></th>
+<th scope="col"><abbr title="Tuesday">Tue</abbr></th>
+<th scope="col"><abbr title="Wednesday">Wed</abbr></th>
+<th scope="col"><abbr title="Thursday">Thu</abbr></th>
+<th scope="col"><abbr title="Friday">Fri</abbr></th>
+<th scope="col"><abbr title="Saturday">Sat</abbr></th>
+<th scope="col"><abbr title="Sunday">Sun</abbr></th>
+</tr></thead>
+<tbody>
+{{- range .Weeks}}
+<tr>
+{{- range .}}
+<td class="{{if .Out}}out {{end}}{{if .Past}}past {{end}}{{if .Today}}today{{end}}"{{if .Today}} aria-current="date"{{end}}>
+{{- if and .Events (not .Out)}}
+<a class="num" href="#{{.Anchor}}"><span class="sr-only">{{.Label}}, see its events</span><span aria-hidden="true">{{.Day}}</span></a>
+{{- else}}
+<span class="num">{{.Day}}</span>
+{{- end}}
+{{- with .Events}}
+<ul class="cal-events">
+{{- range .}}
+<li{{if .Cancelled}} class="cancelled"{{end}}><a href="/events/{{.ID}}" title="{{.Name}}{{if .Cancelled}} (cancelled){{end}}"><span class="dot" aria-hidden="true">{{or .Emoji "•"}}</span><span class="t">{{.Title}}{{if .Cancelled}}<span class="sr-only"> (cancelled)</span>{{end}}</span></a></li>
+{{- end}}
+</ul>
+{{- end}}
+</td>
+{{- end}}
+</tr>
+{{- end}}
+</tbody>
+</table>
+{{- if .Days}}
+<ol class="cal-days">
+{{- range .Days}}
+<li id="{{.Anchor}}">
+<h3>{{.Label}}</h3>
+<ul>
+{{- range .Events}}
+<li{{if .Cancelled}} class="cancelled"{{end}}><a href="/events/{{.ID}}">{{template "name" .}}</a> · <time datetime="{{.Datetime}}">{{.Clock}}</time>{{if .Cancelled}} · Cancelled{{end}}</li>
+{{- end}}
+</ul>
+</li>
+{{- end}}
+</ol>
+{{- else}}
+<p class="empty">Nothing pinned up for {{.Month}}.</p>
+{{- end}}
+</section>
+{{end}}

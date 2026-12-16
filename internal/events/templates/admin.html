@@ -1,6 +1,8 @@
 {{define "content"}}
 <h1>Manage events</h1>
-<p><a class="button" href="/events/admin/new">New event</a></p>
+<p class="actions"><a class="button" href="/events/admin/new">New event</a>
+<a class="button quiet" href="/events/admin/requests">Requests</a>
+<a class="button quiet" href="/events/admin/trusted">Trusted friends</a></p>
 
 <h2>Coming up</h2>
 {{- if .Upcoming}}
@@ -24,9 +26,9 @@
 
 {{define "adminRow"}}
 <li>
-<a href="/events/{{.ID}}">{{.Title}}</a>{{if .Cancelled}} <span class="tag">Cancelled</span>{{end}}
+<a href="/events/{{.ID}}">{{template "name" .}}</a>{{if .Cancelled}} <span class="tag">Cancelled</span>{{end}}
 <br><span class="when">{{.When}}{{with .HostNames}} · {{.}}{{end}}</span>
-<br><a href="/events/admin/{{.ID}}">Edit<span class="sr-only"> {{.Title}}</span></a>
-{{- if not .Cancelled}} · <a href="/events/admin/{{.ID}}/cancel">Cancel<span class="sr-only"> {{.Title}}</span></a>{{end}}
+<br><a href="/events/admin/{{.ID}}">Edit<span class="sr-only"> {{template "name" .}}</span></a>
+{{- if not .Cancelled}} · <a href="/events/admin/{{.ID}}/cancel">Cancel<span class="sr-only"> {{template "name" .}}</span></a>{{end}}
 </li>
 {{end}}

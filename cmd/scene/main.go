@@ -4,8 +4,12 @@
 // scene.css places the layers and steps through the sheets with CSS animations, so the page can
 // switch them to night and play a character's reaction when it's tapped.
 //
-//	go run ./cmd/scene -out assets/scene
+// It also draws the props for the events pages (props.go) into -props: a PNG per prop by day and
+// by night, and pixel.css, which sizes them and shows the night ones when the visitor's OS is dark.
+//
+//	go run ./cmd/scene -out assets/scene -props internal/events/static/pixel
 //	go run ./cmd/scene -out assets/scene -preview preview.png -at 9.5 -night
+//	go run ./cmd/scene -props-preview props.png
 package main
 
 import (
@@ -91,11 +95,21 @@ func main() {
 	at := flag.Float64("at", 0, "the moment -preview shows, in seconds")
 	night := flag.Bool("night", false, "preview the scene at night")
 	react := flag.Bool("react", false, "preview the characters reacting to a tap")
-	scale := flag.Int("scale", 4, "how much -preview enlarges the scene")
+	scale := flag.Int("scale", 4, "how much -preview and -props-preview enlarge the art")
+	propsDir := flag.String("props", "internal/events/static/pixel", "directory to write the events props and pixel.css into")
+	propsPrev := flag.String("props-preview", "", "also write a PNG of every prop, day above night, for checking the art")
 	flag.Parse()
 
 	if err := run(*out, *preview, *at, *night, *react, *scale); err != nil {
 		log.Fatal(err)
+	}
+	if err := writeProps(*propsDir); err != nil {
+		log.Fatal(err)
+	}
+	if *propsPrev != "" {
+		if err := propsPreview(*propsPrev, *scale); err != nil {
+			log.Fatal(err)
+		}
 	}
 }
 
