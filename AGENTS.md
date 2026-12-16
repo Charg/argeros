@@ -118,7 +118,9 @@ Website for argeros.net
   yourself. Hosts are added only by `site enroll-host` (see README), never by a page. The request
   log shows an app request's route pattern (`GET /hosts/enroll/{token}`), never its path, so a
   secret may be a path segment; never log `r.URL` yourself. The client IP for an app is `site.ClientIP(r)` (X-Forwarded-For, trusted only from
-  `-trusted-proxies`). The security headers allow same-origin scripts, styles and images only: no
+  `-trusted-proxies`). A public endpoint that writes (no sign-in) goes behind a `site.RateLimit`
+  (`site.NewRateLimit(n, per).Handler`, in memory, per client IP; 429 with `Retry-After`), as the
+  hosts app's passkey begins do. The security headers allow same-origin scripts, styles and images only: no
   inline scripts or styles. `cmd/site`'s server keeps `ReadTimeout` 30s (and `ReadHeaderTimeout`
   10s) for every route; a handler that needs longer to read its body (the events editor's image
   upload) extends both its own deadlines through `http.NewResponseController(w)` (ignoring

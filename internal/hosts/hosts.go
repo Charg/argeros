@@ -38,6 +38,8 @@ const (
 	defaultNext = "/hosts/settings"
 	// maxBody bounds a WebAuthn response.
 	maxBody = 64 << 10
+	// beginLimit is how many sign-in and enrolment begins one client IP may make a minute.
+	beginLimit = 10
 )
 
 //go:embed static
@@ -51,6 +53,8 @@ type Hosts struct {
 	db       *store.Store
 	logger   *slog.Logger
 	now      func() time.Time
+	// begins limits the sign-in and enrolment begins, which need no sign-in but write a ceremony.
+	begins *site.RateLimit
 }
 
 var _ site.Hosts = (*Hosts)(nil)
@@ -77,13 +81,16 @@ func New(db *store.Store, baseURL *url.URL) (*Hosts, error) {
 	csrf.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "cross-origin request refused", http.StatusForbidden)
 	}))
-	return &Hosts{
+	h := &Hosts{
 		webauthn: wa,
 		csrf:     csrf,
 		db:       db,
 		logger:   slog.New(slog.DiscardHandler),
 		now:      time.Now,
-	}, nil
+		begins:   site.NewRateLimit(beginLimit, time.Minute),
+	}
+	h.begins.Now = func() time.Time { return h.now() }
+	return h, nil
 }
 
 // Name implements site.App.
@@ -105,13 +112,15 @@ func (h *Hosts) Register(mux *http.ServeMux, deps site.Deps) {
 
 	// Every write is refused from another origin; the session cookie is SameSite=Lax as well.
 	post := func(pattern string, f http.HandlerFunc) { mux.Handle("POST "+pattern, h.csrf.Handler(f)) }
+	// The begins need no sign-in and each writes a ceremony, so one client may only make so many.
+	begin := func(pattern string, f http.HandlerFunc) { post(pattern, h.begins.Handler(f).ServeHTTP) }
 	mux.HandleFunc("GET /hosts/login", h.loginPage)
-	post("/hosts/login/begin", h.loginBegin)
+	begin("/hosts/login/begin", h.loginBegin)
 	post("/hosts/login/finish", h.loginFinish)
 	post("/hosts/logout", h.logout)
 
 	mux.HandleFunc("GET /hosts/enroll/{token}", h.enrolPage)
-	post("/hosts/enroll/{token}/begin", h.enrolBegin)
+	begin("/hosts/enroll/{token}/begin", h.enrolBegin)
 	post("/hosts/enroll/{token}/finish", h.enrolFinish)
 
 	host := func(pattern string, f http.HandlerFunc) { mux.Handle(pattern, h.RequireHost(f)) }
