@@ -41,7 +41,7 @@ var (
 
 	paper   = Paint{Fill: hex("#fbf3e4"), Shade: hex("#ebdfc8"), Line: hex("#8c7f6e"), ShadeAt: [2]int{0, 1}}
 	ringP   = lined(hex("#b7bcc4"), hex("#5a606b"))
-	pinHead = lit(hex("#d0433a"), hex("#a8322c"), hex("#ee7a63"), hex("#6e2420"))
+	pinHead = ramp(hex("#d0433a"))
 	needle  = hex("#9aa0a8")
 )
 
@@ -184,7 +184,7 @@ func drawBoard() *Canvas {
 	c.Draw(Box(60, 24, 73, 24), flat(hex("#e8cf98")))
 	c.Draw(Ellipse(63, 20, 3.5, 2), flat(hex("#7aa865")))
 	c.Draw(Box(60, 14, 73, 14), flat(hex("#b9dbef")))
-	smallPin(c, 66, 14, lit(hex("#4f8f8d"), hex("#3f7472"), hex("#6aa9a6"), hex("#2f5654")))
+	smallPin(c, 66, 14, ramp(hex("#4f8f8d")))
 
 	// A mini calendar page, a day ringed.
 	pinned(81, 8, 98, 29)
@@ -200,7 +200,7 @@ func drawBoard() *Canvas {
 	c.Set(88, 20, paper.Fill)
 	c.Set(92, 24, paper.Fill)
 	c.Set(90, 22, hex("#a99c86"))
-	smallPin(c, 89, 9, lit(hex("#e8c36a"), hex("#cfa64f"), hex("#f4d88f"), hex("#9b7a35")))
+	smallPin(c, 89, 9, ramp(hex("#e8c36a")))
 
 	// Milk, sitting beside the board and looking up at it.
 	c.Over(milkIdle(10+eps), 0, 20)

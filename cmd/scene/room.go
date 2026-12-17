@@ -13,15 +13,15 @@ const (
 )
 
 var (
-	wood      = lit(hex("#a86e45"), hex("#8f5b38"), hex("#c88f5f"), hex("#6e4630"))
+	wood      = ramp(hex("#a86e45"))
 	darkWood  = lined(hex("#8a5a3a"), hex("#6e4630"))
 	floorBase = hex("#c08a5a")
 	floorSeam = hex("#a8754a")
 	sunFloor  = hex("#dcaa74")
 	sunSeam   = hex("#c4925e")
 	shadow    = hex("#a06d43")
-	leaf      = lit(hex("#68a85c"), hex("#4f8c4a"), hex("#8cc475"), hex("#3d6e3a"))
-	terracota = lit(hex("#c96f4a"), hex("#a9583a"), hex("#de8a62"), hex("#7f4029"))
+	leaf      = ramp(hex("#68a85c"))
+	terracota = ramp(hex("#c96f4a"))
 )
 
 // Room draws the room t seconds in, by day or by night. Only the pixels inside clip are drawn: the
@@ -269,7 +269,7 @@ func lamp(c *Canvas, night bool) {
 	c.Draw(Ellipse(67, 89.5, 6, 1.2), flat(shadow))
 	c.Draw(Box(66, 50, 66, 87), flat(hex("#6e5a46")))
 	c.Draw(Ellipse(66, 88.5, 3.5, 1.2), lined(hex("#7d6650"), hex("#4f3f31")))
-	shade := lit(hex("#f3e3c3"), hex("#ddc8a2"), hex("#fbf1dc"), hex("#a38469"))
+	shade := ramp(hex("#f3e3c3"))
 	if night {
 		shade = Paint{
 			Fill: hex("#ffd98a"), Shade: hex("#f5c26a"), Light: hex("#ffeab8"), Line: hex("#b9874a"),
@@ -281,7 +281,7 @@ func lamp(c *Canvas, night bool) {
 
 func couch(c *Canvas) {
 	c.Draw(Ellipse(105, 90, 30, 2), flat(shadow))
-	p := lit(hex("#7ea58f"), hex("#63887a"), hex("#9dc2ad"), hex("#4e6c60"))
+	p := ramp(hex("#7ea58f"))
 	feet := flat(hex("#6e4630"))
 	c.Draw(Box(83, 87, 84, 89), feet)
 	c.Draw(Box(126, 87, 127, 89), feet)
@@ -291,12 +291,12 @@ func couch(c *Canvas) {
 	c.Draw(Box(106, 74, 125, 80), p)
 	c.Draw(Capsule(81, 71, 81, 85, 3.5), p)
 	c.Draw(Capsule(129, 71, 129, 85, 3.5), p)
-	c.Draw(Ellipse(121, 70, 4.2, 3.6), lit(hex("#e8c36a"), hex("#cfa64f"), hex("#f4d88f"), hex("#9b7a35")))
+	c.Draw(Ellipse(121, 70, 4.2, 3.6), ramp(hex("#e8c36a")))
 }
 
 func dogBed(c *Canvas) {
 	c.Draw(Ellipse(158, 103, 24, 3), flat(sunSeam))
-	c.Draw(Ellipse(158, 97, 22, 8.5), lit(hex("#7d9bc0"), hex("#64819f"), hex("#9cb7d6"), hex("#4b6282")))
+	c.Draw(Ellipse(158, 97, 22, 8.5), ramp(hex("#7d9bc0")))
 	c.Draw(Ellipse(158, 95.5, 16.5, 5), Paint{
 		Fill: hex("#5f7ca0"), Shade: hex("#4f6a8c"), Line: hex("#41587a"), ShadeAt: [2]int{0, -2},
 	})
@@ -325,7 +325,7 @@ func plants(c *Canvas, t float64) {
 	for _, l := range [][2]float64{{59, 18}, {60, 24}, {58.5, 29}, {65, 19}, {65.5, 23}, {68, 18}, {68.5, 25}, {69.5, 31}} {
 		c.Draw(Ellipse(l[0]+sway(l[1]), l[1], 1.4, 1.1), flat(hex("#68a85c")))
 	}
-	c.Draw(Ellipse(64, 12.5, 4.5, 3), lit(hex("#efe6d6"), hex("#d9cdb8"), hex("#fbf6ec"), hex("#a38469")))
+	c.Draw(Ellipse(64, 12.5, 4.5, 3), ramp(hex("#efe6d6")))
 }
 
 // motes are specks of dust drifting down through the sunbeam, round a 12 s loop.
