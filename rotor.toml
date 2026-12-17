@@ -24,7 +24,9 @@ merge_policy = "auto"
 
 # Commands workers and graders run to check their work, each through sh -c. With none they skip
 # verification. rotor init sets them from the justfile's lint and test recipes.
-verify = ["just lint", "just test"]
+# Through the flake's dev shell: rotor's own environment lacks the lint tools (yamllint, shellcheck,
+# actionlint, zizmor).
+verify = ["nix develop -c just lint", "nix develop -c just test"]
 
 # Commands run in order, each through sh -c, in a job's new worktree before its worker starts
 # (dependencies, local env files). The first failure fails the dispatch and removes the worktree.
