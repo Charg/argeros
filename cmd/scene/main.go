@@ -96,24 +96,37 @@ func main() {
 	night := flag.Bool("night", false, "preview the scene at night")
 	react := flag.Bool("react", false, "preview the characters reacting to a tap")
 	scale := flag.Int("scale", 4, "how much -preview and -props-preview enlarge the art")
+	grid := flag.Bool("grid", false, "draw a pixel grid on -preview and -props-preview, with rulers labelled every 10 art pixels")
+	region := flag.String("region", "", "crop -preview to x,y,w,h in art pixels before enlarging it")
 	propsDir := flag.String("props", "internal/events/static/pixel", "directory to write the events props and pixel.css into")
 	propsPrev := flag.String("props-preview", "", "also write a PNG of every prop, day above night, for checking the art")
+	lintArt := flag.Bool("lint", false, "also print the stray pixels (lone, or sharing no neighbour's colour) of every layer at -at and every prop")
 	flag.Parse()
 
-	if err := run(*out, *preview, *at, *night, *react, *scale); err != nil {
+	v := view{Scale: *scale, Grid: *grid}
+	var err error
+	if v.Region, err = parseRegion(*region); err != nil {
+		log.Fatal(err)
+	}
+	if err := run(*out, *preview, *at, *night, *react, v); err != nil {
 		log.Fatal(err)
 	}
 	if err := writeProps(*propsDir); err != nil {
 		log.Fatal(err)
 	}
 	if *propsPrev != "" {
-		if err := propsPreview(*propsPrev, *scale); err != nil {
+		if err := propsPreview(*propsPrev, view{Scale: v.Scale, Grid: v.Grid}); err != nil {
+			log.Fatal(err)
+		}
+	}
+	if *lintArt {
+		if err := lintReport(os.Stdout, *at); err != nil {
 			log.Fatal(err)
 		}
 	}
 }
 
-func run(out, preview string, at float64, night, react bool, scale int) error {
+func run(out, preview string, at float64, night, react bool, v view) error {
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		return err
 	}
@@ -151,6 +164,11 @@ func run(out, preview string, at float64, night, react bool, scale int) error {
 		return nil
 	}
 
+	return writePreview(preview, scenePreview(at, night, react), v)
+}
+
+// scenePreview is the whole scene at moment at, the characters reacting to a tap if react is set.
+func scenePreview(at float64, night, react bool) *Canvas {
 	scene := Room(at+eps, night, image.Rect(0, 0, roomW, roomH))
 	for _, l := range layers[1:] {
 		cl := l.Idle
@@ -159,7 +177,7 @@ func run(out, preview string, at float64, night, react bool, scale int) error {
 		}
 		scene.Over(cl.Frame(math.Mod(at, cl.Loop)+eps, night), l.X, l.Y)
 	}
-	return writePNG(preview, scene, scale)
+	return scene
 }
 
 // A sampled clip holds its distinct frames, by day and by night, and the runs of time each shows.
@@ -282,27 +300,6 @@ func writeSheet(path string, frames []*Canvas) error {
 	}
 	enc := png.Encoder{CompressionLevel: png.BestCompression}
 	if err := enc.Encode(file, img); err != nil {
-		_ = file.Close()
-		return err
-	}
-	return file.Close()
-}
-
-func writePNG(path string, c *Canvas, scale int) error {
-	img := image.NewRGBA(image.Rect(0, 0, c.W*scale, c.H*scale))
-	for y := range c.H {
-		for x := range c.W {
-			draw.Draw(img, image.Rect(x*scale, y*scale, (x+1)*scale, (y+1)*scale), image.NewUniform(c.At(x, y)), image.Point{}, draw.Src)
-		}
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	file, err := os.Create(path)
-	if err != nil {
-		return err
-	}
-	if err := png.Encode(file, img); err != nil {
 		_ = file.Close()
 		return err
 	}

@@ -87,7 +87,8 @@ Website for argeros.net
   the date tile's month and day areas as `--head-*`/`--body-*`) to put beside `.px` (sized by
   `--px`, 3px by default) and switches to the night PNGs under `prefers-color-scheme: dark`: the
   events pages follow the visitor's OS, not sunset. Same rule: never edit them by hand, rerun
-  `just scene` (check the art with `just scene -props-preview .scratch/props.png`).
+  `just scene` (check the art with `just scene -props-preview .scratch/props.png`, adding `-grid` for a pixel
+  grid with coordinate rulers).
 - `/events/` shows the next event as the `hero` and the rest as timeline `row`s by month
   (`templates/_timeline.html`); an event's pixel date tile is the `tile` partial, sized by
   `--px` and with its month and day placed on pixel.css's `--head-*`/`--body-*` areas. The
@@ -100,10 +101,18 @@ Website for argeros.net
   time zone, latitude, longitude). `?time=day` or `?time=night` forces one.
 - The art is pixel art on a 200x112 canvas, drawn from shapes (`cmd/scene/canvas.go`) with
   automatic outlines and light from the window (up and to the right); at night `Light`
-  (`cmd/scene/light.go`) relights it from the lamp, the monitor and the moon. Animations are
-  functions of time in seconds. Check a change with
+  (`cmd/scene/light.go`) relights it from the lamp, the monitor and the moon. A lit material in
+  the room or the events props is `ramp(base)` (`cmd/scene/canvas.go`), which derives its shade
+  and outline (darker, toward blue-purple) and highlight (lighter, toward yellow) from one base
+  colour in HSV; never hand-pick four colours with `lit`, which stays only for the people in
+  `people.go`, who keep their colours. Animations are functions of time in seconds. Check a
+  change with
   `just scene -preview .scratch/scene.png -at 9.5` (add `-night`, or `-react` for the tap
-  reactions).
+  reactions). `-grid` draws a pixel grid and rulers labelled every 10 art pixels, so a pixel can be
+  named by its `x,y`; `-region x,y,w,h` zooms the preview to that rectangle (rulers keep canvas
+  coordinates; raise `-scale` to see it bigger). `-lint` prints the stray pixels (lone, or sharing
+  no neighbour's colour) of every layer at `-at` and every prop: a report, since some single
+  pixels are on purpose.
 - `cmd/site` is the server (`just serve` runs it locally): the embedded home page (`static.go`
   embeds `index.html` and `assets/`) at `/`, and the apps. An app is a package with a type
   implementing `site.App` (`internal/site`): a name, a path prefix of its own (`/events/`), and

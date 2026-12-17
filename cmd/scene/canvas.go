@@ -142,6 +142,87 @@ func lit(fill, shade, light, line color.RGBA) Paint {
 	return Paint{Fill: fill, Shade: shade, Light: light, Line: line, ShadeAt: [2]int{-2, 2}, LightAt: [2]int{1, -1}}
 }
 
+// ramp lights a material the way lit does, from its one base colour: its shade and outline step
+// darker and toward cool blue-purple, its highlight lighter and toward warm yellow, the outline
+// darkest and coolest of all, so outlines are the material's own dark rather than one line colour.
+// It works in HSV, where darkening keeps a pale colour pale instead of turning it vivid. A grey
+// stays grey.
+func ramp(base color.RGBA) Paint {
+	h, s, v := toHSV(base)
+	step := func(dh, target, ds, nv float64) color.RGBA {
+		if s == 0 {
+			return fromHSV(h, 0, nv)
+		}
+		return fromHSV(turn(h, target, dh), clamp01(s+ds), nv)
+	}
+	return lit(base,
+		step(14, coolHue, 0.06, v*0.84),
+		step(12, warmHue, -0.07, v+(1-v)*0.4),
+		step(26, coolHue, 0.12, v*0.62),
+	)
+}
+
+// The hues ramp shades toward and lights toward, in degrees.
+const (
+	coolHue = 255.0
+	warmHue = 55.0
+)
+
+// turn moves hue h by up to by degrees toward target, the shortest way round, never past it.
+func turn(h, target, by float64) float64 {
+	d := math.Mod(target-h+540, 360) - 180
+	if math.Abs(d) <= by {
+		return target
+	}
+	return math.Mod(h+math.Copysign(by, d)+360, 360)
+}
+
+func clamp01(x float64) float64 { return math.Max(0, math.Min(1, x)) }
+
+// toHSV is c's hue in degrees, and its saturation and value from 0 to 1.
+func toHSV(c color.RGBA) (h, s, v float64) {
+	r, g, b := float64(c.R)/255, float64(c.G)/255, float64(c.B)/255
+	v = math.Max(r, math.Max(g, b))
+	d := v - math.Min(r, math.Min(g, b))
+	if d == 0 {
+		return 0, 0, v
+	}
+	switch v {
+	case r:
+		h = math.Mod((g-b)/d+6, 6)
+	case g:
+		h = (b-r)/d + 2
+	default:
+		h = (r-g)/d + 4
+	}
+	return h * 60, d / v, v
+}
+
+// fromHSV is the opaque colour with hue h in degrees and saturation s and value v from 0 to 1.
+func fromHSV(h, s, v float64) color.RGBA {
+	c := v * s
+	hp := math.Mod(h, 360) / 60
+	x := c * (1 - math.Abs(math.Mod(hp, 2)-1))
+	var r, g, b float64
+	switch {
+	case hp < 1:
+		r, g = c, x
+	case hp < 2:
+		r, g = x, c
+	case hp < 3:
+		g, b = c, x
+	case hp < 4:
+		g, b = x, c
+	case hp < 5:
+		r, b = x, c
+	default:
+		r, b = c, x
+	}
+	m := v - c
+	ch := func(f float64) uint8 { return uint8(math.Round(clamp01(f+m) * 255)) }
+	return color.RGBA{R: ch(r), G: ch(g), B: ch(b), A: 255}
+}
+
 func flat(fill color.RGBA) Paint { return Paint{Fill: fill} }
 
 func lined(fill, line color.RGBA) Paint { return Paint{Fill: fill, Line: line} }
