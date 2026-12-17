@@ -84,7 +84,7 @@ func writeProps(dir string) error {
 
 // propsPreview writes every prop side by side, day above night, on the room's wall by day and a
 // dark blue by night.
-func propsPreview(path string, scale int) error {
+func propsPreview(path string, v view) error {
 	const gap = 4
 	w, h := gap, 0
 	for _, p := range props {
@@ -102,7 +102,7 @@ func propsPreview(path string, scale int) error {
 		sheet.Over(n, x, 2*gap+2*h-n.H)
 		x += d.W + gap
 	}
-	return writePNG(path, sheet, scale)
+	return writePreview(path, sheet, v)
 }
 
 // drawDate is a tear-off calendar page on two binder rings: a red band for the month, a cream

@@ -14,7 +14,7 @@ import (
 // The committed assets must be exactly what the code draws, and nothing more.
 func TestAssetsUpToDate(t *testing.T) {
 	dir := t.TempDir()
-	if err := run(dir, "", 0, false, false, 1); err != nil {
+	if err := run(dir, "", 0, false, false, view{Scale: 1}); err != nil {
 		t.Fatal(err)
 	}
 	sameFiles(t, dir, "assets/scene")
@@ -111,7 +111,7 @@ func TestAreasAreClear(t *testing.T) {
 // -props-preview lays every prop out, day above night.
 func TestPropsPreview(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "props.png")
-	if err := propsPreview(path, 2); err != nil {
+	if err := propsPreview(path, view{Scale: 2}); err != nil {
 		t.Fatal(err)
 	}
 	f, err := os.Open(path)
