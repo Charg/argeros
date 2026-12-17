@@ -98,6 +98,7 @@ func main() {
 	scale := flag.Int("scale", 4, "how much -preview and -props-preview enlarge the art")
 	propsDir := flag.String("props", "internal/events/static/pixel", "directory to write the events props and pixel.css into")
 	propsPrev := flag.String("props-preview", "", "also write a PNG of every prop, day above night, for checking the art")
+	lintArt := flag.Bool("lint", false, "also print the stray pixels (lone, or sharing no neighbour's colour) of every layer at -at and every prop")
 	flag.Parse()
 
 	if err := run(*out, *preview, *at, *night, *react, *scale); err != nil {
@@ -108,6 +109,11 @@ func main() {
 	}
 	if *propsPrev != "" {
 		if err := propsPreview(*propsPrev, *scale); err != nil {
+			log.Fatal(err)
+		}
+	}
+	if *lintArt {
+		if err := lintReport(os.Stdout, *at); err != nil {
 			log.Fatal(err)
 		}
 	}
